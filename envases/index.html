@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
-<title>Cuentaenvases · kilos para la declaración de envases</title>
+<title>Pesaenvases · kilos para la declaración de envases</title>
 <meta name="description" content="Suma los kilos de envases de tu taller a partir de tus ventas, sin tienda online propia. Todo se queda en tu ordenador.">
 <style>:root{color-scheme:light dark;--fondo:#f6f8fb;--tinta:#10151f;--suave:#566275;--linea:#dbe1ea;--campo:#fff;--acento:#1456d6;--sobre:#fff;--mal:#a42a12;--bien:#146c43}
 @media (prefers-color-scheme:dark){:root{--fondo:#0b0f17;--tinta:#e8edf5;--suave:#9aa6ba;--linea:#242c3b;--campo:#131a26;--acento:#7aa7ff;--sobre:#06101f;--mal:#ff9d85;--bien:#7ddba6}}
@@ -42,7 +42,7 @@ footer{margin-top:44px;font-size:.85rem;color:var(--suave)}
 </head>
 <body>
 <main>
-<h1>Cuentaenvases</h1>
+<h1>Pesaenvases</h1>
 <p>Los kilos de tus envases para la declaración anual, sacados de tus ventas. Para quien vende en mercados, Etsy, Instagram o por encargo, sin tienda online propia.</p>
 <p class="suave">Plazo oficial para los datos de 2026: del 2 de enero al 31 de marzo de 2027. Todo se queda en este navegador: no hay cuenta ni se envía nada.</p>
 
@@ -241,7 +241,7 @@ footer{margin-top:44px;font-size:.85rem;color:var(--suave)}
   g.Dom = { $, el, opciones, tabla, descarga, leeArchivo, guarda, carga };
 })(this);
 
-// Cuentaenvases: suma el peso de envases puestos en el mercado a partir de ventas y "recetas" de envase.
+// Pesaenvases: suma el peso de envases puestos en el mercado a partir de ventas y "recetas" de envase.
 // Fuentes: RD 1055/2022 art. 16 y anexo IV (BOE-A-2022-22690); documento tecnico y manual eSIR del MITECO.
 (function (g) {
   'use strict';
@@ -355,7 +355,7 @@ footer{margin-top:44px;font-size:.85rem;color:var(--suave)}
 (function () {
   'use strict';
   const { $, el, opciones, tabla, descarga, leeArchivo, guarda, carga } = Dom;
-  const CLAVE = 'cuentaenvases.v1';
+  const CLAVE = 'pesaenvases.v1';
   const vacio = () => ({ v: 1, anio: 2026, envases: [], productos: [], envio: [], ventas: [], pedidosSueltos: 0 });
 
   // Una copia abierta o guardada puede venir rota o de otra cosa: solo entra lo que tiene la forma esperada.
@@ -553,14 +553,14 @@ footer{margin-top:44px;font-size:.85rem;color:var(--suave)}
   $('borrarVentas').onclick = () => { if (confirm('¿Borrar todas las ventas cargadas?')) { estado.ventas = []; ventas(); salva(); } };
   $('bajarCSV').onclick = () => descarga('envases-' + estado.anio + '.csv', Motor.tablaCSV(Motor.calcula(estado), estado.anio), 'text/csv;charset=utf-8');
   $('imprimir').onclick = () => print();
-  $('guardar').onclick = () => descarga('cuentaenvases-copia.json', JSON.stringify(estado), 'application/json');
+  $('guardar').onclick = () => descarga('pesaenvases-copia.json', JSON.stringify(estado), 'application/json');
   $('abrir').onchange = async (e) => {
     const f = e.target.files[0];
     if (!f) return;
     let d = null;
     try { d = sanea(JSON.parse(await leeArchivo(f))); } catch (x) { /* no es JSON */ }
     e.target.value = '';
-    if (!d) return alert('Ese archivo no es una copia de Cuentaenvases.');
+    if (!d) return alert('Ese archivo no es una copia de Pesaenvases.');
     if (confirm('Se sustituye lo que hay ahora por la copia. ¿Seguir?')) { estado = d; redibuja(); }
   };
   $('borrarTodo').onclick = () => { if (confirm('Se borran envases, productos y ventas de este navegador. ¿Seguro?')) { estado = vacio(); redibuja(); } };

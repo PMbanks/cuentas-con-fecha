@@ -1,0 +1,572 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<title>Cuentaenvases · kilos para la declaración de envases</title>
+<meta name="description" content="Suma los kilos de envases de tu taller a partir de tus ventas, sin tienda online propia. Todo se queda en tu ordenador.">
+<style>:root{color-scheme:light dark;--fondo:#f6f8fb;--tinta:#10151f;--suave:#566275;--linea:#dbe1ea;--campo:#fff;--acento:#1456d6;--sobre:#fff;--mal:#a42a12;--bien:#146c43}
+@media (prefers-color-scheme:dark){:root{--fondo:#0b0f17;--tinta:#e8edf5;--suave:#9aa6ba;--linea:#242c3b;--campo:#131a26;--acento:#7aa7ff;--sobre:#06101f;--mal:#ff9d85;--bien:#7ddba6}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--fondo);color:var(--tinta);font:16px/1.55 system-ui,Segoe UI,Roboto,sans-serif}
+main{max-width:980px;margin:0 auto;padding:28px 18px 70px}
+h1{font-size:clamp(1.7rem,4.5vw,2.6rem);line-height:1.15;margin:0 0 8px;letter-spacing:-.02em}
+h2{font-size:1.2rem;margin:40px 0 10px;padding-top:18px;border-top:2px solid var(--linea)}
+h3{font-size:1rem;margin:20px 0 6px}
+p{margin:6px 0 10px}
+a{color:var(--acento)}
+.suave{color:var(--suave);font-size:.92rem}
+.mal{color:var(--mal)}
+.bien{color:var(--bien)}
+.rejilla{display:flex;flex-wrap:wrap;gap:12px 14px;align-items:flex-end;margin:8px 0}
+label{display:flex;flex-direction:column;gap:3px;font-size:.82rem;color:var(--suave);min-width:0;flex:1 1 140px}
+label.casilla{flex-direction:row;align-items:center;gap:8px;flex:1 1 100%;font-size:.95rem;color:var(--tinta)}
+input,select,textarea{font:inherit;color:var(--tinta);background:var(--campo);border:1px solid var(--linea);border-radius:6px;padding:7px 9px;width:100%;min-width:0}
+input[type=checkbox]{width:18px;height:18px;flex:none}
+input[type=file]{padding:6px}
+textarea{min-height:90px}
+button{font:inherit;cursor:pointer;border:0;border-radius:6px;padding:8px 15px;background:var(--acento);color:var(--sobre);font-weight:600}
+button.otro{background:transparent;color:var(--acento);padding:8px 6px}
+button.quitar{background:transparent;color:var(--mal);padding:4px 6px;font-weight:400}
+.ancho{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:.92rem}
+th,td{text-align:left;padding:7px 10px 7px 0;border-bottom:1px solid var(--linea);vertical-align:top;white-space:nowrap}
+th{color:var(--suave);font-weight:500;font-size:.8rem}
+td input,td select{min-width:92px}
+.grande{font-size:clamp(2rem,7vw,3.2rem);font-weight:700;letter-spacing:-.02em;margin:0;line-height:1.1}
+footer{margin-top:44px;font-size:.85rem;color:var(--suave)}
+@media print{body{background:#fff;color:#000}.noimprime,button{display:none!important}h2{margin-top:18px}}
+</style>
+</head>
+<body>
+<main>
+<h1>Cuentaenvases</h1>
+<p>Los kilos de tus envases para la declaración anual, sacados de tus ventas. Para quien vende en mercados, Etsy, Instagram o por encargo, sin tienda online propia.</p>
+<p class="suave">Plazo oficial para los datos de 2026: del 2 de enero al 31 de marzo de 2027. Todo se queda en este navegador: no hay cuenta ni se envía nada.</p>
+
+<h2>1. Tus envases</h2>
+<p class="suave">Pesa una unidad de cada cosa en una báscula de cocina: caja, bote, tapa, etiqueta, relleno, cinta. Cada envase es la suma de sus piezas.</p>
+<div id="envases"></div>
+<button id="nuevoEnvase" type="button">Añadir envase</button>
+
+<h2>2. Tus productos</h2>
+<p class="suave">Qué envases lleva cada unidad que vendes. «Texto en el archivo» sirve para reconocer títulos largos de una exportación.</p>
+<div id="productos"></div>
+<button id="nuevoProducto" type="button">Añadir producto</button>
+
+<h3>Envase de cada envío</h3>
+<p class="suave">La caja o el sobre que usas una vez por pedido, aunque lleve varios productos.</p>
+<div id="envio"></div>
+
+<h2>3. Tus ventas del año</h2>
+<div class="rejilla">
+  <label>Año de la declaración<select id="anio"><option>2026</option><option>2027</option></select></label>
+  <label>Pedidos enviados sin número de pedido<input id="sueltos" type="number" min="0" step="1" inputmode="numeric"></label>
+</div>
+<h3>Desde un archivo CSV</h3>
+<p class="suave">Vale la exportación de pedidos de casi cualquier plataforma o tu propia hoja guardada como CSV. Los nombres y direcciones de tus compradores no se leen ni se guardan.</p>
+<input id="archivo" type="file" accept=".csv,.txt,text/csv">
+<div id="columnas" hidden>
+  <div class="rejilla" id="selectores"></div>
+  <button id="importar" type="button">Importar estas ventas</button>
+  <button id="cancelar" class="otro" type="button">Cancelar</button>
+</div>
+<p id="avisoImportar" role="status"></p>
+<h3>A mano</h3>
+<p class="suave">Ferias y ventas en persona: unidades por producto.</p>
+<div class="rejilla">
+  <label>Producto<select id="manualProducto"></select></label>
+  <label>Unidades<input id="manualUnidades" type="number" min="1" step="1" inputmode="numeric"></label>
+  <button id="manualAnadir" type="button">Añadir venta</button>
+</div>
+<p id="resumenVentas" class="suave"></p>
+<button id="borrarVentas" class="quitar" type="button" hidden>Borrar todas las ventas</button>
+
+<h2>4. Lo que vas a declarar</h2>
+<div id="resultado"></div>
+<div class="noimprime">
+  <button id="bajarCSV" type="button">Descargar tabla CSV</button>
+  <button id="imprimir" class="otro" type="button">Imprimir o guardar PDF</button>
+</div>
+
+<h2>Tus datos</h2>
+<div class="noimprime">
+  <button id="guardar" class="otro" type="button">Guardar copia en un archivo</button>
+  <label>Abrir una copia<input id="abrir" type="file" accept=".json"></label>
+  <button id="borrarTodo" class="quitar" type="button">Borrar todo</button>
+</div>
+
+<footer>
+<p>Esta herramienta suma pesos. No decide si estás obligado, en qué categoría va cada envase ni cuánto pagas a tu sistema de responsabilidad (SCRAP), que suele pedir sus datos antes que el ministerio. Sin garantía: revisa las cifras antes de firmar.</p>
+<p>Oficial: <a href="https://www.miteco.gob.es/es/calidad-y-evaluacion-ambiental/temas/prevencion-y-gestion-residuos/registro-productores-producto/registro-productores-producto-seccion-envases.html" rel="noopener noreferrer">Registro de Productores, sección envases (MITECO)</a> · <a href="https://www.miteco.gob.es/content/dam/miteco/es/calidad-y-evaluacion-ambiental/sgecocir/envases/260813_NOTA%20INSCRIPCION%20RPP_nuevo%20PPWR_.pdf" rel="noopener noreferrer">quién es el productor desde el 12/08/2026</a> · <a href="https://www.boe.es/buscar/act.php?id=BOE-A-2022-22690" rel="noopener noreferrer">Real Decreto 1055/2022</a> · dudas: bzn-rpp@miteco.es</p>
+<p>Revisado el 22/12/2026.</p>
+</footer>
+</main>
+<script>// Utilidades comunes: CSV, fechas, numeros. Sin DOM, sirve en Node y en el navegador.
+(function (g) {
+  'use strict';
+
+  const norm = (s) => String(s == null ? '' : s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+
+  // CSV con comillas, BOM y separador detectado (coma, punto y coma o tabulador).
+  function leeCSV(texto) {
+    const t = String(texto).replace(/^\ufeff/, '');
+    const primera = t.split(/\r?\n/, 1)[0] || '';
+    let sep = ',', max = 0;
+    for (const c of [',', ';', '\t']) {
+      let n = 0, q = false;
+      for (const ch of primera) { if (ch === '"') q = !q; else if (ch === c && !q) n++; }
+      if (n > max) { max = n; sep = c; }
+    }
+    const filas = [];
+    let fila = [], campo = '', q = false;
+    for (let i = 0; i < t.length; i++) {
+      const ch = t[i];
+      if (q) {
+        if (ch === '"') { if (t[i + 1] === '"') { campo += '"'; i++; } else q = false; }
+        else campo += ch;
+      } else if (ch === '"' && campo === '') q = true;
+      else if (ch === sep) { fila.push(campo); campo = ''; }
+      else if (ch === '\n' || ch === '\r') {
+        if (ch === '\r' && t[i + 1] === '\n') i++;
+        fila.push(campo); campo = '';
+        if (fila.some((x) => x.trim() !== '')) filas.push(fila);
+        fila = [];
+      } else campo += ch;
+    }
+    fila.push(campo);
+    if (fila.some((x) => x.trim() !== '')) filas.push(fila);
+    return { cabecera: (filas[0] || []).map((x) => x.trim()), filas: filas.slice(1) };
+  }
+
+  // Una celda que empieza por = + - @ se ejecutaria como formula al abrir el CSV en una hoja de calculo.
+  function celda(v) {
+    let s = String(v == null ? '' : v);
+    if (/^(\s*[=+\-@]|[\t\r])/.test(s) && !/^-?\d+([.,]\d+)?$/.test(s)) s = "'" + s;
+    return /[";\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  }
+  const escribeCSV = (filas) => '\ufeff' + filas.map((f) => f.map(celda).join(';')).join('\r\n') + '\r\n';
+
+  // Orden de dia y mes de una columna entera: 'dm', 'md' o null si ninguna fecha lo aclara.
+  function ordenFechas(valores) {
+    let dm = false, md = false;
+    for (const v of valores) {
+      const m = /^\s*(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2}|\d{4})\b/.exec(v || '');
+      if (!m) continue;
+      if (+m[1] > 12) dm = true;
+      if (+m[2] > 12) md = true;
+    }
+    if (dm && !md) return 'dm';
+    if (md && !dm) return 'md';
+    return null;
+  }
+
+  // Devuelve 'AAAA-MM-DD' o null. orden solo importa con fechas tipo 03/04/2027.
+  function fecha(v, orden) {
+    const s = String(v || '').trim();
+    let y, m, d, x;
+    if ((x = /^(\d{4})[\/.\-](\d{1,2})[\/.\-](\d{1,2})/.exec(s))) { y = +x[1]; m = +x[2]; d = +x[3]; }
+    else if ((x = /^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2}|\d{4})\b/.exec(s))) {
+      y = +x[3]; if (y < 100) y += 2000;
+      if (orden === 'md') { m = +x[1]; d = +x[2]; } else { d = +x[1]; m = +x[2]; }
+    } else return null;
+    const f = new Date(Date.UTC(y, m - 1, d));
+    if (f.getUTCFullYear() !== y || f.getUTCMonth() !== m - 1 || f.getUTCDate() !== d) return null;
+    return y + '-' + String(m).padStart(2, '0') + '-' + String(d).padStart(2, '0');
+  }
+
+  const fechaES = (iso) => (iso ? iso.slice(8, 10) + '/' + iso.slice(5, 7) + '/' + iso.slice(0, 4) : '');
+
+  // Numero escrito a la espanola o a la inglesa: "1.234,5", "1,234.5", "12,5", "12.5".
+  function numero(v) {
+    let s = String(v == null ? '' : v).replace(/[^\d,.\-]/g, '');
+    if (!s) return NaN;
+    const c = s.lastIndexOf(','), p = s.lastIndexOf('.');
+    if (c > -1 && p > -1) s = c > p ? s.replace(/\./g, '').replace(',', '.') : s.replace(/,/g, '');
+    else if (c > -1) s = s.replace(',', '.');
+    return Number(s);
+  }
+
+  const dec = (n, d) => Number(n).toLocaleString('es-ES', { minimumFractionDigits: d, maximumFractionDigits: d });
+
+  // Propone que columna es cada cosa. Prueba los nombres en orden: primero exacto, luego contenido.
+  function adivina(cabecera, nombres) {
+    const c = cabecera.map(norm);
+    for (const n of nombres) { const i = c.indexOf(norm(n.replace(/^=/, ''))); if (i > -1) return i; }
+    for (const n of nombres.filter((x) => x[0] !== '=')) { const i = c.findIndex((x) => x.includes(norm(n))); if (i > -1) return i; }
+    return -1;
+  }
+
+  const api = { norm, leeCSV, escribeCSV, celda, ordenFechas, fecha, fechaES, numero, dec, adivina };
+  if (typeof module === 'object') module.exports = api; else g.Base = api;
+})(this);
+
+// Ayudas de pantalla. Todo texto del usuario entra por textContent o por .value, nunca como HTML.
+(function (g) {
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+  function el(nombre, props, ...hijos) {
+    const e = document.createElement(nombre);
+    for (const k in props || {}) {
+      if (k.startsWith('on')) e.addEventListener(k.slice(2), props[k]);
+      else if (k === 'clase') e.className = props[k];
+      else e[k] = props[k];
+    }
+    e.append(...hijos.filter((h) => h != null && h !== false));
+    return e;
+  }
+  const opciones = (mapa, elegido) => Object.entries(mapa).map(([v, t]) => el('option', { value: v, selected: v === elegido }, t));
+  const tabla = (cabeceras, filas) => el('div', { clase: 'ancho' }, el('table', {},
+    el('thead', {}, el('tr', {}, ...cabeceras.map((c) => el('th', {}, c)))),
+    el('tbody', {}, ...filas.map((f) => el('tr', {}, ...f.map((c) => el('td', {}, c)))))));
+  function descarga(nombre, texto, tipo) {
+    const a = el('a', { href: URL.createObjectURL(new Blob([texto], { type: tipo })), download: nombre });
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+  // Exportaciones de Excel en Windows suelen venir en Windows-1252: si UTF-8 falla, se prueba eso.
+  async function leeArchivo(f) {
+    const b = await f.arrayBuffer();
+    try { return new TextDecoder('utf-8', { fatal: true }).decode(b); } catch (e) { return new TextDecoder('windows-1252').decode(b); }
+  }
+  // Guarda en el navegador; si no se puede (modo privado, disco lleno) avisa una vez.
+  let avisado = false;
+  function guarda(clave, valor) {
+    try { localStorage.setItem(clave, JSON.stringify(valor)); }
+    catch (e) { if (!avisado) { avisado = true; alert('Este navegador no deja guardar. Usa «Guardar copia en un archivo» antes de cerrar.'); } }
+  }
+  function carga(clave) { try { return JSON.parse(localStorage.getItem(clave)); } catch (e) { return null; } }
+  g.Dom = { $, el, opciones, tabla, descarga, leeArchivo, guarda, carga };
+})(this);
+
+// Cuentaenvases: suma el peso de envases puestos en el mercado a partir de ventas y "recetas" de envase.
+// Fuentes: RD 1055/2022 art. 16 y anexo IV (BOE-A-2022-22690); documento tecnico y manual eSIR del MITECO.
+(function (g) {
+  'use strict';
+  const B = typeof module === 'object' ? require('../comun/base.js') : g.Base;
+
+  const CATEGORIAS = { domestico: 'Doméstico', comercial: 'Comercial', industrial: 'Industrial' };
+  const USOS = { un: 'Un solo uso', re: 'Reutilizable' };
+  const TIPOS = { primario: 'Primario (de venta)', secundario: 'Secundario (colectivo)', transporte: 'Terciario (de transporte)' };
+  const MATERIALES = ['Papel y cartón', 'Vidrio', 'PET', 'Polietileno de alta densidad (HDPE)', 'Polietileno de baja densidad (LDPE)',
+    'Polipropileno (PP)', 'Poliestireno (PS)', 'PVC', 'Otros plásticos', 'Aluminio', 'Acero', 'Madera', 'Otros materiales'];
+  const PLASTICOS = new Set(['PET', 'Polietileno de alta densidad (HDPE)', 'Polietileno de baja densidad (LDPE)',
+    'Polipropileno (PP)', 'Poliestireno (PS)', 'PVC', 'Otros plásticos']);
+
+  const ESPANA = new Set(['', 'espana', 'spain', 'es', 'esp', 'spanien', 'espagne', 'espanya', 'spagna']);
+  const ANULADO = /cancel|anulad|reembols|refund|devuel|devolu/;
+
+  // ventas: [{producto, cantidad, fecha:'AAAA-MM-DD'|null, pais, pedido, estado}]
+  // Devuelve que entra en la declaracion y por que se queda fuera el resto.
+  function filtra(ventas, anio) {
+    const dentro = [], fuera = { otroAnio: 0, otroPais: 0, anulado: 0, sinCantidad: 0 };
+    let sinFecha = 0, sinPais = 0;
+    for (const v of ventas) {
+      if (ANULADO.test(B.norm(v.estado))) { fuera.anulado++; continue; }
+      if (v.fecha && +v.fecha.slice(0, 4) !== +anio) { fuera.otroAnio++; continue; }
+      if (!ESPANA.has(B.norm(v.pais))) { fuera.otroPais++; continue; }
+      if (!(v.cantidad > 0)) { fuera.sinCantidad++; continue; }
+      if (!v.fecha) sinFecha++;
+      if (!B.norm(v.pais)) sinPais++;
+      dentro.push(v);
+    }
+    return { dentro, fuera, sinFecha, sinPais };
+  }
+
+  // Un producto reconoce una linea si el nombre es igual, o si la linea contiene su "texto en el archivo".
+  function producto(productos, nombre) {
+    const n = B.norm(nombre);
+    let mejor = null, largo = 0;
+    for (const p of productos) {
+      if (B.norm(p.nombre) === n) return p;
+      const a = B.norm(p.alias);
+      if (a && n.includes(a) && a.length > largo) { mejor = p; largo = a.length; }
+    }
+    return mejor;
+  }
+
+  // estado = {anio, envases, productos, envio:[{envase,n}], ventas, pedidosSueltos}
+  function calcula(estado) {
+    const porId = new Map(estado.envases.map((e) => [e.id, e]));
+    const f = filtra(estado.ventas, estado.anio);
+    const usos = new Map(); // envase id -> veces
+    const suma = (lista, veces) => {
+      for (const l of lista || []) if (porId.has(l.envase) && l.n > 0) usos.set(l.envase, (usos.get(l.envase) || 0) + l.n * veces);
+    };
+    const sinReceta = new Map();
+    const pedidos = new Set();
+    let sinPedido = 0;
+    for (const v of f.dentro) {
+      const p = producto(estado.productos, v.producto);
+      if (!p || !(p.envases || []).some((l) => porId.has(l.envase) && l.n > 0)) sinReceta.set(v.producto, (sinReceta.get(v.producto) || 0) + v.cantidad);
+      else suma(p.envases, v.cantidad);
+      if (v.pedido) pedidos.add(v.pedido); else sinPedido++;
+    }
+    const nPedidos = pedidos.size + Math.max(0, Math.floor(estado.pedidosSueltos || 0));
+    suma(estado.envio, nPedidos);
+
+    const grupos = new Map();
+    for (const [id, veces] of usos) {
+      const e = porId.get(id);
+      const k = e.cat + '|' + e.uso + '|' + e.tipo;
+      if (!grupos.has(k)) grupos.set(k, { cat: e.cat, uso: e.uso, tipo: e.tipo, unidades: 0, mats: new Map() });
+      const gr = grupos.get(k);
+      gr.unidades += veces;
+      for (const c of e.comps) {
+        if (!(c.g > 0)) continue;
+        if (!gr.mats.has(c.mat)) gr.mats.set(c.mat, { g: 0, gRec: 0 });
+        const m = gr.mats.get(c.mat);
+        m.g += c.g * veces;
+        m.gRec += c.g * veces * Math.min(100, Math.max(0, c.rec || 0)) / 100;
+      }
+    }
+    let gramos = 0;
+    const lineas = [...grupos.values()].map((gr) => ({
+      cat: gr.cat, uso: gr.uso, tipo: gr.tipo, unidades: Math.round(gr.unidades),
+      materiales: [...gr.mats].map(([mat, m]) => {
+        gramos += m.g;
+        const kg = m.g / 1000;
+        // El formulario pide toneladas con 2 decimales y no admite menos de 10 kg.
+        return { mat, kg, toneladas: Math.round(m.g / 10000) / 100, bajoMinimo: m.g < 10000,
+          reciclado: Math.round(m.gRec / m.g * 1000) / 10, plastico: PLASTICOS.has(mat) };
+      }).sort((a, b) => b.kg - a.kg)
+    })).sort((a, b) => (a.cat + a.uso + a.tipo).localeCompare(b.cat + b.uso + b.tipo));
+
+    return { lineas, kg: gramos / 1000, pedidos: nPedidos, sinPedido, contadas: f.dentro.length, fuera: f.fuera,
+      sinFecha: f.sinFecha, sinPais: f.sinPais, sinReceta: [...sinReceta].sort((a, b) => b[1] - a[1]),
+      normal: gramos >= 15e6 };
+  }
+
+  function tablaCSV(res, anio) {
+    const filas = [['Año', 'Categoría', 'Uso', 'Tipología', 'Unidades', 'Material', 'Kg', 'Toneladas (2 decimales)', '% reciclado']];
+    for (const l of res.lineas) for (const m of l.materiales) {
+      filas.push([anio, CATEGORIAS[l.cat], USOS[l.uso], TIPOS[l.tipo], l.unidades, m.mat,
+        String(Math.round(m.kg * 1000) / 1000).replace('.', ','), m.toneladas.toFixed(2).replace('.', ','), String(m.reciclado).replace('.', ',')]);
+    }
+    return B.escribeCSV(filas);
+  }
+
+  const api = { CATEGORIAS, USOS, TIPOS, MATERIALES, PLASTICOS, filtra, producto, calcula, tablaCSV };
+  if (typeof module === 'object') module.exports = api; else g.Motor = api;
+})(this);
+
+(function () {
+  'use strict';
+  const { $, el, opciones, tabla, descarga, leeArchivo, guarda, carga } = Dom;
+  const CLAVE = 'cuentaenvases.v1';
+  const vacio = () => ({ v: 1, anio: 2026, envases: [], productos: [], envio: [], ventas: [], pedidosSueltos: 0 });
+
+  // Una copia abierta o guardada puede venir rota o de otra cosa: solo entra lo que tiene la forma esperada.
+  function sanea(d) {
+    const s = vacio();
+    if (!d || d.v !== 1) return null;
+    const lista = (x) => (Array.isArray(x) ? x.filter((o) => o && typeof o === 'object') : []);
+    const lineas = (x) => lista(x).map((l) => ({ envase: String(l.envase), n: Number(l.n) || 0 }));
+    s.anio = +d.anio === 2027 ? 2027 : 2026;
+    s.pedidosSueltos = Math.max(0, Number(d.pedidosSueltos) || 0);
+    s.envases = lista(d.envases).map((e) => ({ id: String(e.id), nombre: String(e.nombre || ''),
+      cat: Motor.CATEGORIAS[e.cat] ? e.cat : 'domestico', uso: Motor.USOS[e.uso] ? e.uso : 'un', tipo: Motor.TIPOS[e.tipo] ? e.tipo : 'primario',
+      comps: lista(e.comps).map((c) => ({ mat: Motor.MATERIALES.includes(c.mat) ? c.mat : 'Otros materiales', g: Number(c.g) || 0, rec: Number(c.rec) || 0 })) }));
+    s.productos = lista(d.productos).map((p) => ({ id: String(p.id), nombre: String(p.nombre || ''), alias: String(p.alias || ''), envases: lineas(p.envases) }));
+    s.envio = lineas(d.envio);
+    s.ventas = lista(d.ventas).map((v) => ({ producto: String(v.producto || ''), cantidad: Number(v.cantidad) || 0,
+      fecha: /^\d{4}-\d\d-\d\d$/.test(v.fecha) ? v.fecha : null, pais: String(v.pais || ''), pedido: String(v.pedido || ''), estado: String(v.estado || '') }));
+    return s;
+  }
+
+  let estado = sanea(carga(CLAVE)) || vacio();
+  let pendiente = null; // CSV leido y sin importar
+  const id = () => Math.random().toString(36).slice(2, 10);
+  const salva = () => { guarda(CLAVE, estado); resultado(); };
+  const redibuja = () => { envases(); productos(); envio(); ventas(); salva(); };
+
+  const plural = (n, cosa) => n + ' ' + cosa + (n === 1 ? '' : 's');
+  function campo(texto, control) { return el('label', {}, texto, control); }
+  const entrada = (valor, alCambiar, extra) => el('input', Object.assign({ value: valor, oninput: (e) => alCambiar(e.target.value) }, extra));
+  const elige = (mapa, valor, alCambiar) => el('select', { onchange: (e) => alCambiar(e.target.value) }, ...opciones(mapa, valor));
+  const peso = (v) => entrada(v || '', () => {}, { type: 'number', min: 0, step: 'any', inputMode: 'decimal' });
+
+  function envases() {
+    const materiales = Object.fromEntries(Motor.MATERIALES.map((m) => [m, m]));
+    $('envases').replaceChildren(...estado.envases.map((e) => {
+      const piezas = e.comps.map((c) => {
+        const g = peso(c.g); g.oninput = () => { c.g = Number(g.value) || 0; salva(); };
+        const r = peso(c.rec); r.max = 100; r.oninput = () => { c.rec = Math.min(100, Number(r.value) || 0); salva(); };
+        return el('div', { clase: 'rejilla' },
+          campo('Material', elige(materiales, c.mat, (v) => { c.mat = v; salva(); })),
+          campo('Gramos', g), campo('% reciclado', r),
+          el('button', { type: 'button', clase: 'quitar', onclick: () => { e.comps.splice(e.comps.indexOf(c), 1); redibuja(); } }, 'Quitar pieza'));
+      });
+      return el('div', {},
+        el('div', { clase: 'rejilla' },
+          campo('Nombre del envase', entrada(e.nombre, (v) => { e.nombre = v; salva(); }, { className: 'nombreEnvase', onchange: () => { productos(); envio(); } })),
+          campo('Categoría', elige(Motor.CATEGORIAS, e.cat, (v) => { e.cat = v; salva(); })),
+          campo('Uso', elige(Motor.USOS, e.uso, (v) => { e.uso = v; salva(); })),
+          campo('Tipología', elige(Motor.TIPOS, e.tipo, (v) => { e.tipo = v; salva(); }))),
+        ...piezas,
+        el('button', { type: 'button', clase: 'otro masPieza', onclick: () => { e.comps.push({ mat: Motor.MATERIALES[0], g: 0, rec: 0 }); redibuja(); } }, 'Añadir pieza'),
+        el('button', { type: 'button', clase: 'quitar', onclick: () => {
+          if (!confirm('¿Quitar el envase «' + e.nombre + '»?')) return;
+          estado.envases = estado.envases.filter((x) => x !== e);
+          for (const p of estado.productos) p.envases = p.envases.filter((l) => l.envase !== e.id);
+          estado.envio = estado.envio.filter((l) => l.envase !== e.id);
+          redibuja();
+        } }, 'Quitar envase'));
+    }));
+  }
+
+  // Lista "envase x unidades" que usan los productos y el envio.
+  function receta(lineas) {
+    const nombres = Object.fromEntries(estado.envases.map((e) => [e.id, e.nombre || 'Sin nombre']));
+    if (!estado.envases.length) return [el('p', { clase: 'suave' }, 'Primero añade un envase.')];
+    return [...lineas.map((l) => {
+      const n = peso(l.n); n.oninput = () => { l.n = Number(n.value) || 0; salva(); };
+      return el('div', { clase: 'rejilla' },
+        campo('Envase', elige(nombres, l.envase, (v) => { l.envase = v; salva(); })), campo('Cuántos', n),
+        el('button', { type: 'button', clase: 'quitar', onclick: () => { lineas.splice(lineas.indexOf(l), 1); redibuja(); } }, 'Quitar'));
+    }), el('button', { type: 'button', clase: 'otro masEnvase', onclick: () => { lineas.push({ envase: estado.envases[0].id, n: 1 }); redibuja(); } }, 'Poner un envase')];
+  }
+
+  function productos() {
+    $('productos').replaceChildren(...estado.productos.map((p) => el('div', {},
+      el('div', { clase: 'rejilla' },
+        campo('Producto', entrada(p.nombre, (v) => { p.nombre = v; salva(); }, { className: 'nombreProducto', onchange: () => ventas() })),
+        campo('Texto en el archivo (opcional)', entrada(p.alias, (v) => { p.alias = v; salva(); })),
+        el('button', { type: 'button', clase: 'quitar', onclick: () => {
+          if (!confirm('¿Quitar el producto «' + p.nombre + '»?')) return;
+          estado.productos = estado.productos.filter((x) => x !== p); redibuja();
+        } }, 'Quitar producto')),
+      ...receta(p.envases))));
+  }
+
+  const envio = () => $('envio').replaceChildren(...receta(estado.envio));
+
+  function ventas() {
+    $('anio').value = estado.anio;
+    $('sueltos').value = estado.pedidosSueltos || '';
+    const antes = $('manualProducto').value;
+    $('manualProducto').replaceChildren(...estado.productos.map((p) => el('option', { value: p.nombre }, p.nombre || 'Sin nombre')));
+    if (estado.productos.some((p) => p.nombre === antes)) $('manualProducto').value = antes;
+    const u = estado.ventas.reduce((s, v) => s + v.cantidad, 0);
+    $('resumenVentas').textContent = estado.ventas.length ? 'Cargadas: ' + estado.ventas.length + ' líneas, ' + u + ' unidades.' : 'Todavía no hay ventas.';
+    $('borrarVentas').hidden = !estado.ventas.length;
+  }
+
+  function resultado() {
+    const r = Motor.calcula(estado);
+    const avisos = [];
+    const aviso = (t, clase) => avisos.push(el('p', { clase: clase || 'mal' }, t));
+    for (const [n, u] of r.sinReceta.slice(0, 15)) {
+      const fila = el('p', { clase: 'mal' }, 'Sin envase: «' + n + '» (' + u + ' unidades). No está contado. ');
+      if (!Motor.producto(estado.productos, n)) fila.append(el('button', { type: 'button', clase: 'otro', onclick: () => {
+        estado.productos.push({ id: id(), nombre: n, alias: '', envases: [] }); redibuja();
+      } }, 'Crear producto'));
+      avisos.push(fila);
+    }
+    if (r.sinReceta.length > 15) aviso('Y ' + (r.sinReceta.length - 15) + ' productos más sin envase.');
+    if (r.sinFecha) aviso(plural(r.sinFecha, 'línea') + ' sin fecha: cuentan como del año ' + estado.anio + '.', 'suave');
+    if (r.sinPais) aviso(plural(r.sinPais, 'línea') + ' sin país: cuentan como España.', 'suave');
+    if (estado.envio.length && r.sinPedido) aviso(plural(r.sinPedido, 'línea') + ' sin número de pedido: sin envase de envío. Si fueron envíos, pon cuántos en el apartado 3.', 'suave');
+    const f = r.fuera;
+    if (f.otroAnio || f.otroPais || f.anulado || f.sinCantidad)
+      aviso('Fuera de la suma: ' + f.otroAnio + ' de otro año, ' + f.otroPais + ' a otro país, ' + f.anulado + ' anuladas o devueltas, ' + f.sinCantidad + ' sin cantidad.', 'suave');
+    if (r.normal) aviso('Llegas a 15 toneladas: te corresponde la declaración normal, no la simplificada.');
+    if (r.lineas.some((l) => l.materiales.some((m) => m.bajoMinimo)))
+      aviso('Hay materiales con menos de 10 kg y el formulario oficial no admite menos de 0,01 toneladas. No redondees a ojo: pregunta a bzn-rpp@miteco.es cómo anotarlo.');
+    const bloques = r.lineas.map((l) => el('div', {},
+      el('h3', {}, Motor.CATEGORIAS[l.cat] + ' · ' + Motor.USOS[l.uso] + ' · ' + Motor.TIPOS[l.tipo] + ' · ' + l.unidades + ' unidades'),
+      tabla(['Material', 'Kilos', 'Toneladas', '% reciclado'], l.materiales.map((m) => [m.mat, Base.dec(m.kg, 3),
+        m.bajoMinimo ? 'menos de 10 kg' : Base.dec(m.toneladas, 2), Base.dec(m.reciclado, 1)]))));
+    $('resultado').replaceChildren(
+      el('p', { clase: 'grande', id: 'total' }, Base.dec(r.kg, 2) + ' kg'),
+      el('p', { clase: 'suave' }, 'De envases en ' + estado.anio + ' · ' + r.pedidos + ' pedidos con envase de envío'),
+      ...avisos, ...bloques);
+  }
+
+  const CAMPOS = [
+    ['producto', 'Producto', ['item name', 'producto', 'nombre del artículo', 'artículo', 'title', 'titulo', 'lineitem name', 'product']],
+    ['cantidad', 'Cantidad', ['quantity', 'cantidad', 'unidades', 'qty', 'lineitem quantity', 'number of items']],
+    ['fecha', 'Fecha', ['sale date', 'fecha de venta', 'fecha', 'date', 'created at']],
+    ['pais', 'País de envío', ['ship country', 'país de envío', 'pais', 'country', 'shipping country']],
+    ['pedido', 'Número de pedido', ['order id', 'número de pedido', 'order number', 'id de pedido', '=pedido', '=order', '=name']],
+    ['estado', 'Estado (anulado, devuelto)', ['status', 'estado', 'financial status']]
+  ];
+
+  function ofreceColumnas() {
+    const c = pendiente.cabecera;
+    const ops = (i) => [el('option', { value: -1 }, 'No está'), ...c.map((n, k) => el('option', { value: k, selected: k === i }, n))];
+    $('selectores').replaceChildren(...CAMPOS.map(([k, t, nombres]) =>
+      campo(t, el('select', { id: 'col_' + k }, ...ops(Base.adivina(c, nombres))))),
+      campo('Orden de las fechas', el('select', { id: 'col_orden' }, ...opciones({ '': 'Detectar', dm: 'Día / mes / año', md: 'Mes / día / año' }, ''))));
+    $('columnas').hidden = false;
+  }
+
+  function importa() {
+    const col = (k) => Number($('col_' + k).value);
+    const aviso = (t) => { $('avisoImportar').className = 'mal'; $('avisoImportar').textContent = t; };
+    if (col('producto') < 0) return aviso('Elige la columna del producto.');
+    const dato = (f, k) => (col(k) < 0 ? '' : (f[col(k)] || '').trim());
+    const orden = $('col_orden').value || Base.ordenFechas(pendiente.filas.map((f) => dato(f, 'fecha')));
+    const conBarras = pendiente.filas.some((f) => /^\d{1,2}[\/.\-]\d{1,2}[\/.\-]\d{2,4}/.test(dato(f, 'fecha')));
+    if (conBarras && !orden) return aviso('No sé si las fechas van día/mes o mes/día. Elígelo en «Orden de las fechas».');
+    let malas = 0;
+    const nuevas = [];
+    for (const f of pendiente.filas) {
+      const producto = dato(f, 'producto');
+      if (!producto) continue;
+      const texto = dato(f, 'fecha'), fecha = Base.fecha(texto, orden);
+      if (texto && !fecha) { malas++; continue; }
+      const n = col('cantidad') < 0 ? 1 : Base.numero(dato(f, 'cantidad'));
+      nuevas.push({ producto, cantidad: n > 0 ? n : 0, fecha, pais: dato(f, 'pais'), pedido: dato(f, 'pedido'), estado: dato(f, 'estado') });
+    }
+    if (estado.ventas.length && nuevas.length && !confirm('Ya hay ' + estado.ventas.length + ' líneas. ¿Añadir ' + nuevas.length + ' más? Si es el mismo archivo se contarán dos veces.')) return;
+    estado.ventas.push(...nuevas);
+    pendiente = null; $('columnas').hidden = true; $('archivo').value = '';
+    $('avisoImportar').className = malas ? 'mal' : 'bien';
+    $('avisoImportar').textContent = 'Importadas ' + nuevas.length + ' líneas.' + (malas ? ' ' + malas + ' con una fecha que no entiendo NO se han importado.' : '');
+    redibuja();
+  }
+
+  $('nuevoEnvase').onclick = () => { estado.envases.push({ id: id(), nombre: '', cat: 'domestico', uso: 'un', tipo: 'primario', comps: [{ mat: Motor.MATERIALES[0], g: 0, rec: 0 }] }); redibuja(); };
+  $('nuevoProducto').onclick = () => { estado.productos.push({ id: id(), nombre: '', alias: '', envases: [] }); redibuja(); };
+  $('anio').onchange = () => { estado.anio = +$('anio').value; salva(); };
+  $('sueltos').oninput = () => { estado.pedidosSueltos = Math.max(0, Number($('sueltos').value) || 0); salva(); };
+  $('archivo').onchange = async (e) => {
+    const f = e.target.files[0];
+    if (!f) return;
+    $('avisoImportar').textContent = '';
+    pendiente = Base.leeCSV(await leeArchivo(f));
+    if (!pendiente.filas.length) { $('avisoImportar').className = 'mal'; $('avisoImportar').textContent = 'El archivo no tiene líneas.'; return; }
+    ofreceColumnas();
+  };
+  $('importar').onclick = importa;
+  $('cancelar').onclick = () => { pendiente = null; $('columnas').hidden = true; $('archivo').value = ''; $('avisoImportar').textContent = ''; };
+  $('manualAnadir').onclick = () => {
+    const producto = $('manualProducto').value, n = Number($('manualUnidades').value);
+    if (!producto || !(n > 0)) return;
+    estado.ventas.push({ producto, cantidad: n, fecha: estado.anio + '-01-01', pais: 'España', pedido: '', estado: '' });
+    $('manualUnidades').value = '';
+    ventas(); salva();
+  };
+  $('borrarVentas').onclick = () => { if (confirm('¿Borrar todas las ventas cargadas?')) { estado.ventas = []; ventas(); salva(); } };
+  $('bajarCSV').onclick = () => descarga('envases-' + estado.anio + '.csv', Motor.tablaCSV(Motor.calcula(estado), estado.anio), 'text/csv;charset=utf-8');
+  $('imprimir').onclick = () => print();
+  $('guardar').onclick = () => descarga('cuentaenvases-copia.json', JSON.stringify(estado), 'application/json');
+  $('abrir').onchange = async (e) => {
+    const f = e.target.files[0];
+    if (!f) return;
+    let d = null;
+    try { d = sanea(JSON.parse(await leeArchivo(f))); } catch (x) { /* no es JSON */ }
+    e.target.value = '';
+    if (!d) return alert('Ese archivo no es una copia de Cuentaenvases.');
+    if (confirm('Se sustituye lo que hay ahora por la copia. ¿Seguir?')) { estado = d; redibuja(); }
+  };
+  $('borrarTodo').onclick = () => { if (confirm('Se borran envases, productos y ventas de este navegador. ¿Seguro?')) { estado = vacio(); redibuja(); } };
+
+  envases(); productos(); envio(); ventas(); resultado();
+})();
+</script>
+</body>
+</html>

@@ -126,12 +126,19 @@ footer{margin-top:44px;font-size:.85rem;color:var(--suave)}
       if (n > max) { max = n; sep = c; }
     }
     const filas = [];
-    let fila = [], campo = '', q = false;
+    let fila = [], campo = '', q = false, rotas = false;
     for (let i = 0; i < t.length; i++) {
       const ch = t[i];
       if (q) {
-        if (ch === '"') { if (t[i + 1] === '"') { campo += '"'; i++; } else q = false; }
-        else campo += ch;
+        if (ch === '"') {
+          if (t[i + 1] === '"') { campo += '"'; i++; }
+          else {
+            q = false;
+            let j = i + 1;
+            while (t[j] === ' ') j++;
+            if (j < t.length && t[j] !== sep && t[j] !== '\n' && t[j] !== '\r') rotas = true; // la comilla cerro un campo que no era el suyo
+          }
+        } else campo += ch;
       } else if (ch === '"' && campo === '') q = true;
       else if (ch === sep) { fila.push(campo); campo = ''; }
       else if (ch === '\n' || ch === '\r') {
@@ -143,7 +150,8 @@ footer{margin-top:44px;font-size:.85rem;color:var(--suave)}
     }
     fila.push(campo);
     if (fila.some((x) => x.trim() !== '')) filas.push(fila);
-    return { cabecera: (filas[0] || []).map((x) => x.trim()), filas: filas.slice(1) };
+    // Una comilla sin cerrar se traga las lineas siguientes: mejor no leer nada que leer a medias.
+    return { cabecera: (filas[0] || []).map((x) => x.trim()), filas: filas.slice(1), comillas: q || rotas };
   }
 
   // Una celda que empieza por = + - @ se ejecutaria como formula al abrir el CSV en una hoja de calculo.
@@ -269,14 +277,25 @@ footer{margin-top:44px;font-size:.85rem;color:var(--suave)}
   }
   // Guarda en el navegador; si no se puede (modo privado, disco lleno) avisa una vez.
   let avisado = false;
+  const visto = {}; // lo ultimo que esta pestaña leyo o escribio
   function guarda(clave, valor) {
-    try { localStorage.setItem(clave, JSON.stringify(valor)); }
+    try {
+      // Si otra pestaña ha guardado entre medias (por ejemplo con un aviso abierto aqui), no se pisa.
+      if (clave in visto && localStorage.getItem(clave) !== visto[clave]) {
+        alert('Otra pestaña ha guardado cambios. Se recarga para no pisarlos: repite aquí lo último que hiciste.');
+        location.reload();
+        return;
+      }
+      const texto = JSON.stringify(valor);
+      localStorage.setItem(clave, texto);
+      visto[clave] = texto;
+    }
     catch (e) { if (!avisado) { avisado = true; alert('Este navegador no deja guardar. Usa «Guardar copia en un archivo» antes de cerrar.'); } }
   }
   function carga(clave) {
     // Si otra pestaña guarda, esta se recarga: si no, pisaría lo nuevo con su copia vieja.
     if (g.addEventListener) g.addEventListener('storage', (e) => { if (e.key === clave) location.reload(); });
-    try { return JSON.parse(localStorage.getItem(clave)); } catch (e) { return null; }
+    try { visto[clave] = localStorage.getItem(clave); return JSON.parse(visto[clave]); } catch (e) { return null; }
   }
   g.Dom = { $, el, opciones, tabla, descarga, leeArchivo, guarda, carga };
 })(this);
@@ -312,7 +331,54 @@ footer{margin-top:44px;font-size:.85rem;color:var(--suave)}
     return '';
   }
 
-  // ventas: [{producto, cantidad, fecha:'AAAA-MM-DD'|null, pais, pedido, estado}]
+  // WooCommerce (Analytics) junta el pedido en una celda: "3× Vela, 1× Jabón". Solo si TODAS las celdas vienen asi.
+  function desglosa(lineas) {
+    if (!lineas.length || !lineas.every((l) => /^\d+\s*×\s*\S/.test(l.producto))) return lineas;
+    return lineas.flatMap((l) => l.producto.split(/,\s*(?=\d+\s*×)/).map((parte) => {
+      const m = /^(\d+)\s*×\s*(.*)$/.exec(parte.trim());
+      return Object.assign({}, l, { producto: m[2].trim(), cantidad: +m[1] });
+    }));
+  }
+
+  // Shopify marca la anulacion en "Cancelled at". Si el pedido ya habia salido, lo decide el usuario.
+  function estadoPedido(estado, cancelado, preparado) {
+    if (!String(cancelado || '').trim()) return estado;
+    const envio = B.norm(preparado);
+    if (/^(fulfilled|partial|partially fulfilled)$/.test(envio)) return 'Devuelto ya enviado';
+    return !envio && situacion(estado) === 'dudoso' ? estado : 'Cancelado';
+  }
+
+  const anioDe = (v) => (v.fecha ? +v.fecha.slice(0, 4) : v.anio || '');
+  const pedidoDe = (v) => (v.origen || '') + '\n' + v.pedido;
+
+  // Las lineas siguientes de un pedido toman la fecha de la primera, para que cada linea sepa sola su año.
+  function completaFechas(lineas) {
+    const primera = new Map();
+    for (const v of lineas) {
+      if (!v.pedido) continue;
+      const c = primera.get(pedidoDe(v));
+      if (!c) primera.set(pedidoDe(v), v);
+      else if (!v.fecha && c.fecha) { v.fecha = c.fecha; v.anio = 0; }
+    }
+    return lineas;
+  }
+
+  // Volver a subir pedidos ya cargados desde el mismo tipo de archivo los sustituye enteros, no los suma.
+  function sustituye(previas, nuevas) {
+    const clave = (v) => (v.pedido && v.origen ? pedidoDe(v) + '\n' + anioDe(v) : null);
+    const llegan = new Set(nuevas.map(clave).filter(Boolean)), numeros = new Set(nuevas.filter((v) => v.pedido).map((v) => v.pedido + '\n' + anioDe(v)));
+    const repetidos = new Set(), quedan = [];
+    for (const v of previas) {
+      const k = clave(v);
+      // sin origen: guardada antes de apuntarlo (las apuntadas a mano no llevan numero de pedido)
+      if (k ? llegan.has(k) : v.pedido && numeros.has(v.pedido + '\n' + anioDe(v))) repetidos.add(k || v.pedido);
+      else quedan.push(v);
+    }
+    return { quedan, repetidos: repetidos.size };
+  }
+
+  // ventas: [{producto, cantidad, fecha:'AAAA-MM-DD'|null, anio, pais, pedido, estado, origen}]
+  // anio: el elegido al importar una linea sin fecha, para que no cuente tambien en los demas años.
   // Devuelve que entra en la declaracion y por que se queda fuera el resto.
   // reembolsados: 'si' (salieron), 'no' (no llegaron a salir) o sin decidir.
   function filtra(ventas, anio, reembolsados) {
@@ -322,13 +388,15 @@ footer{margin-top:44px;font-size:.85rem;color:var(--suave)}
     const primera = new Map();
     for (let v of ventas) {
       if (v.pedido) {
-        const c = primera.get(v.pedido);
-        if (!c) primera.set(v.pedido, v);
+        const c = primera.get(pedidoDe(v));
+        // una linea sin fecha apuntada en otro año es de otro pedido con el mismo numero
+        if (!c || (!v.fecha && v.anio && c.anio !== v.anio)) primera.set(pedidoDe(v), v);
         else v = Object.assign({}, v, { pais: v.pais || c.pais, estado: v.estado || c.estado, fecha: v.fecha || c.fecha });
       }
       const sit = situacion(v.estado);
       if (sit === 'anulado') { fuera.anulado++; continue; }
-      if (v.fecha && +v.fecha.slice(0, 4) !== +anio) { fuera.otroAnio++; continue; }
+      const suAnio = v.fecha ? +v.fecha.slice(0, 4) : v.anio;
+      if (suAnio && suAnio !== +anio) { fuera.otroAnio++; continue; }
       if (!ESPANA.has(B.norm(v.pais))) { fuera.otroPais++; continue; }
       if (sit === 'dudoso') {
         dudosas++;
@@ -389,9 +457,9 @@ footer{margin-top:44px;font-size:.85rem;color:var(--suave)}
       else suma(p.envases, v.cantidad, v.sinDia ? null : v.fecha);
       if (!v.pedido) sinPedido++;
       else {
-        const fecha = v.sinDia ? null : v.fecha, anterior = pedidos.get(v.pedido);
-        if (!anterior) pedidos.set(v.pedido, fecha);
-        else if (fecha && (fecha < CORTE) !== (anterior < CORTE)) pedidosConFechasDistintas.add(v.pedido);
+        const k = pedidoDe(v), fecha = v.sinDia ? null : v.fecha, anterior = pedidos.get(k);
+        if (!anterior) pedidos.set(k, fecha);
+        else if (fecha && (fecha < CORTE) !== (anterior < CORTE)) pedidosConFechasDistintas.add(k);
       }
     }
     // Los pedidos sueltos se guardan por año.
@@ -433,15 +501,17 @@ footer{margin-top:44px;font-size:.85rem;color:var(--suave)}
     const lineas = [...grupos.values()].map((gr) => ({
       cat: gr.cat, uso: gr.uso, tipo: gr.tipo, unidades: Math.round(gr.unidades),
       materiales: [...gr.mats].map(([mat, m]) => {
-        gramos += m.g;
-        const kg = m.g / 1000;
+        const g = Math.round(m.g * 1000) / 1000; // sin las colas de los decimales: 14999,999999 g son 15 kg
+        gramos += g;
+        const kg = g / 1000;
         // El formulario pide toneladas con 2 decimales y no admite menos de 10 kg.
         // MITECO, documento tecnico p. 141: por debajo de 10 kg se declara el minimo, 0,01 t.
-        return { mat, kg, toneladas: m.g < 10000 ? 0.01 : Math.round(m.g / 10000) / 100, bajoMinimo: m.g < 10000,
+        return { mat, kg, toneladas: g < 10000 ? 0.01 : Math.round(g / 10000) / 100, bajoMinimo: g < 10000,
           reciclado: Math.round(m.gRec / m.g * 1000) / 10, plastico: PLASTICOS.has(mat) };
       }).sort((a, b) => b.kg - a.kg)
     })).sort((a, b) => (a.cat + a.uso + a.tipo).localeCompare(b.cat + b.uso + b.tipo));
 
+    gramos = Math.round(gramos * 1000) / 1000;
     return { lineas, kg: gramos / 1000, pedidos: nPedidos, sinPedido, contadas: f.dentro.length, fuera: f.fuera,
       sinFecha: f.sinFecha, sinPais: f.sinPais, sinReceta: [...sinReceta].sort((a, b) => b[1] - a[1]),
       normal: gramos >= 15e6, parciales: f.parciales, dudosas: f.dudosas, sinDecidir: f.sinDecidir, fueraPeriodo, sinDia, reSinDato,
@@ -458,7 +528,7 @@ footer{margin-top:44px;font-size:.85rem;color:var(--suave)}
     return B.escribeCSV(filas);
   }
 
-  const api = { CATEGORIAS, USOS, TIPOS, MATERIALES, PLASTICOS, PERIODOS, situacion, filtra, producto, calcula, tablaCSV };
+  const api = { CATEGORIAS, USOS, TIPOS, MATERIALES, PLASTICOS, PERIODOS, desglosa, estadoPedido, completaFechas, sustituye, situacion, filtra, producto, calcula, tablaCSV };
   if (typeof module === 'object') module.exports = api; else g.Motor = api;
 })(this);
 
@@ -485,7 +555,10 @@ footer{margin-top:44px;font-size:.85rem;color:var(--suave)}
     s.productos = lista(d.productos).map((p) => ({ id: String(p.id), nombre: String(p.nombre || ''), alias: String(p.alias || ''), envases: lineas(p.envases) }));
     s.envio = lineas(d.envio);
     s.ventas = lista(d.ventas).map((v) => ({ producto: String(v.producto || ''), cantidad: Number(v.cantidad) || 0,
-      fecha: /^\d{4}-\d\d-\d\d$/.test(v.fecha) ? Base.fecha(v.fecha) : null, pais: String(v.pais || ''), pedido: String(v.pedido || ''), estado: String(v.estado || ''), sinDia: !!v.sinDia, productoId: String(v.productoId || '') }));
+      fecha: /^\d{4}-\d\d-\d\d$/.test(v.fecha) ? Base.fecha(v.fecha) : null, pais: String(v.pais || ''), pedido: String(v.pedido || ''), estado: String(v.estado || ''), sinDia: !!v.sinDia, origen: String(v.origen || ''),
+      anio: /^\d{4}-\d\d-\d\d$/.test(v.fecha) ? 0 : +v.anio || 0, productoId: String(v.productoId || '') }));
+    // copias de antes: la linea sin fecha que no la hereda de su pedido se queda en el año que estaba elegido
+    Motor.completaFechas(s.ventas).forEach((v) => { if (!v.fecha && !v.anio) v.anio = s.anio; });
     return s;
   }
 
@@ -587,7 +660,7 @@ footer{margin-top:44px;font-size:.85rem;color:var(--suave)}
       avisos.push(fila);
     }
     if (r.sinReceta.length > 15) aviso('Y ' + (r.sinReceta.length - 15) + ' productos más sin envase.');
-    if (r.sinFecha) aviso(plural(r.sinFecha, 'línea') + ' sin fecha: se asignan al año ' + estado.anio + '. Para los envases declarados solo parte del año hace falta la fecha.', 'suave');
+    if (r.sinFecha) aviso(plural(r.sinFecha, 'línea') + ' sin fecha: cuentan en ' + estado.anio + ', el año elegido al importarlas. Para los envases declarados solo parte del año hace falta la fecha.', 'suave');
     if (r.sinPais) aviso(plural(r.sinPais, 'línea') + ' sin país: cuentan como España.', 'suave');
     if (estado.envio.length && r.sinPedido) aviso(plural(r.sinPedido, 'línea') + ' sin número de pedido: sin envase de envío. Si fueron envíos, pon cuántos en el apartado 3.', 'suave');
     const f = r.fuera;
@@ -618,8 +691,10 @@ footer{margin-top:44px;font-size:.85rem;color:var(--suave)}
     ['cantidad', 'Cantidad', ['quantity', 'cantidad', 'unidades', 'qty', 'lineitem quantity', 'number of items']],
     ['fecha', 'Fecha de venta', ['sale date', 'fecha de venta', 'fecha', 'date', 'created at']],
     ['pais', 'País de envío', ['ship country', 'país de envío', 'pais', 'country', 'shipping country']],
-    ['pedido', 'Número de pedido (nunca una columna con nombres)', ['order id', 'número de pedido', 'order number', 'id de pedido', '=pedido', '=order']],
-    ['estado', 'Estado (anulado, devuelto)', ['status', 'estado', 'financial status']]
+    ['pedido', 'Número de pedido (nunca una columna con nombres)', ['order id', 'número de pedido', 'order number', 'id de pedido', '=pedido', '=order', '=order #']],
+    ['estado', 'Estado (anulado, devuelto)', ['status', 'estado', 'financial status']],
+    ['cancelado', 'Fecha de anulación (si el archivo la trae)', ['cancelled at', 'canceled at', 'fecha de cancelacion', 'fecha de anulacion']],
+    ['preparado', 'Estado del envío (si el archivo lo trae)', ['=fulfillment status', '=estado del envio']]
   ];
 
   function ofreceColumnas() {
@@ -650,19 +725,30 @@ footer{margin-top:44px;font-size:.85rem;color:var(--suave)}
     if (conBarras && !orden) return aviso('No sé si las fechas van día/mes o mes/día. Elígelo en «Orden de las fechas».');
     const formato = $('col_numero').value || Base.formatoCantidades(pendiente.filas.map((f) => dato(f, 'cantidad')));
     if (formato === null) return aviso('No sé si «1.000» o «1,000» es mil o uno. Elígelo en «Formato de las cantidades».');
-    let malas = 0;
-    const nuevas = [];
+    let malas = 0, sinNombre = 0;
+    const leidas = [];
+    const origen = pendiente.cabecera.map(Base.norm).join('|');
     for (const f of pendiente.filas) {
       const producto = dato(f, 'producto');
-      if (!producto) continue;
+      if (!producto) {
+        if (Base.cantidad(dato(f, 'cantidad'), formato) > 0) sinNombre++;
+        continue;
+      }
       const texto = dato(f, 'fecha'), fecha = Base.fecha(texto, orden);
       if (texto && !fecha) { malas++; continue; }
       const n = col('cantidad') < 0 ? 1 : Base.cantidad(dato(f, 'cantidad'), formato);
-      nuevas.push({ producto, cantidad: Number.isFinite(n) && n > 0 ? n : 0, fecha, pais: dato(f, 'pais'), pedido: dato(f, 'pedido'), estado: dato(f, 'estado') });
+      leidas.push({ producto, cantidad: Number.isFinite(n) && n > 0 ? n : 0, fecha, anio: fecha ? 0 : estado.anio, pais: dato(f, 'pais'), pedido: dato(f, 'pedido'),
+        estado: Motor.estadoPedido(dato(f, 'estado'), dato(f, 'cancelado'), dato(f, 'preparado')), origen });
     }
+    if (sinNombre) return aviso(plural(sinNombre, 'línea') + ' con cantidad pero sin nombre de producto. No se ha importado nada: completa el archivo y vuelve a subirlo.');
+    // Solo la columna de WooCommerce: en otra, «2× Calcetines» puede ser el nombre del producto.
+    const agrupado = /^produ(ct|cto)\(s\)$/.test(Base.norm(pendiente.cabecera[col('producto')]));
+    const nuevas = Motor.completaFechas(agrupado ? Motor.desglosa(leidas) : leidas);
     if (malas) return aviso(plural(malas, 'línea') + ' con una fecha que no entiendo. No se ha importado nada: corrige el archivo (o el orden de las fechas) y vuelve a subirlo.');
-    if (estado.ventas.length && nuevas.length && !confirm('Ya hay ' + estado.ventas.length + ' líneas. ¿Añadir ' + nuevas.length + ' más? Si es el mismo archivo se contarán dos veces.')) return;
-    estado.ventas.push(...nuevas);
+    const s = Motor.sustituye(estado.ventas, nuevas);
+    if (s.repetidos && !confirm(s.repetidos + ' de estos pedidos ya estaban cargados. Se sustituyen ENTEROS por los de este archivo, sin contarlos dos veces. Cancela si este archivo no trae todas sus líneas (está filtrado) o si son de otra tienda con la misma numeración. ¿Seguir?')) return;
+    if (!s.repetidos && estado.ventas.length && nuevas.length && !confirm('Ya hay ' + estado.ventas.length + ' líneas. ¿Añadir ' + nuevas.length + ' más? Si es el mismo archivo se contarán dos veces.')) return;
+    estado.ventas = s.quedan.concat(nuevas);
     pendiente = null; $('columnas').hidden = true; $('archivo').value = '';
     $('avisoImportar').className = 'bien';
     $('avisoImportar').textContent = 'Importadas ' + nuevas.length + ' líneas.';
@@ -679,7 +765,9 @@ footer{margin-top:44px;font-size:.85rem;color:var(--suave)}
     if (!f) return;
     $('avisoImportar').textContent = '';
     pendiente = Base.leeCSV(await leeArchivo(f));
-    if (!pendiente.filas.length) { $('avisoImportar').className = 'mal'; $('avisoImportar').textContent = 'El archivo no tiene líneas.'; return; }
+    const mal = pendiente.comillas ? 'El archivo tiene unas comillas sin cerrar y se perderían líneas. No se ha leído: corrígelo o vuelve a exportarlo.'
+      : !pendiente.filas.length ? 'El archivo no tiene líneas.' : '';
+    if (mal) { pendiente = null; $('columnas').hidden = true; e.target.value = ''; $('avisoImportar').className = 'mal'; $('avisoImportar').textContent = mal; return; }
     ofreceColumnas();
   };
   $('importar').onclick = importa;

@@ -99,7 +99,7 @@ footer{margin-top:44px;font-size:.85rem;color:var(--suave)}
 
 <footer>
 <p>Herramienta de cálculo, sin garantía y sin relación con la Agencia Tributaria de Cataluña ni con ninguna plataforma. No presenta nada: las cifras las pasas tú al modelo 950. No calcula cruceros, la tarifa especial de centros de juego ni estancias anteriores al 01/04/2026. Ante una duda, pregunta a la Agencia o a tu gestoría.</p>
-<p>Fuentes: <a href="https://atc.gencat.cat/es/tributs/ieet/" rel="noopener noreferrer">Agencia Tributaria de Cataluña</a> · <a href="https://atc.gencat.cat/es/tributs/ieet/quota-tributaria/" rel="noopener noreferrer">tarifas y recargos</a> · <a href="https://www.boe.es/diario_boe/txt.php?id=BOE-A-2026-6642" rel="noopener noreferrer">Ley 2/2026</a>. Recargos: Barcelona, <a href="https://ajuntament.barcelona.cat/hisenda/sites/default/files/normativa/2026-02/2.2-ordenanca-recarrec-turistic.pdf" rel="noopener noreferrer">Ordenanza fiscal 2.2</a>; Esplugues, <a href="https://bop.diba.cat/anunci/descarrega-pdf/4029935" rel="noopener noreferrer">Ordenanza fiscal 26</a>; resto de municipios, solo las tablas de la Agencia Tributaria de Cataluña (no hemos leído sus ordenanzas). Donde no hay un dato (hotel de 5 estrellas y albergue en Esplugues) no se calcula. Revisado el 22/12/2026.</p>
+<p>Fuentes: <a href="https://atc.gencat.cat/es/tributs/ieet/" rel="noopener noreferrer">Agencia Tributaria de Cataluña</a> · <a href="https://atc.gencat.cat/es/tributs/ieet/quota-tributaria/" rel="noopener noreferrer">tarifas y recargos</a> · <a href="https://www.boe.es/diario_boe/txt.php?id=BOE-A-2026-6642" rel="noopener noreferrer">Ley 2/2026</a>. Recargos: Barcelona, <a href="https://ajuntament.barcelona.cat/hisenda/sites/default/files/normativa/2026-02/2.2-ordenanca-recarrec-turistic.pdf" rel="noopener noreferrer">Ordenanza fiscal 2.2</a>; Esplugues, <a href="https://bop.diba.cat/anunci/descarrega-pdf/4029935" rel="noopener noreferrer">Ordenanza fiscal 26</a>; Castelldefels, El Prat, L’Hospitalet, Sabadell, Sant Cugat y Sant Just, tabla de la Agencia comprobada contra la ordenanza de cada ayuntamiento. Donde no hay un dato (hotel de 5 estrellas y albergue en Esplugues) no se calcula. Revisado el 22/12/2026.</p>
 </footer>
 </main>
 <script>// Utilidades comunes: CSV, fechas, numeros. Sin DOM, sirve en Node y en el navegador.
@@ -119,12 +119,19 @@ footer{margin-top:44px;font-size:.85rem;color:var(--suave)}
       if (n > max) { max = n; sep = c; }
     }
     const filas = [];
-    let fila = [], campo = '', q = false;
+    let fila = [], campo = '', q = false, rotas = false;
     for (let i = 0; i < t.length; i++) {
       const ch = t[i];
       if (q) {
-        if (ch === '"') { if (t[i + 1] === '"') { campo += '"'; i++; } else q = false; }
-        else campo += ch;
+        if (ch === '"') {
+          if (t[i + 1] === '"') { campo += '"'; i++; }
+          else {
+            q = false;
+            let j = i + 1;
+            while (t[j] === ' ') j++;
+            if (j < t.length && t[j] !== sep && t[j] !== '\n' && t[j] !== '\r') rotas = true; // la comilla cerro un campo que no era el suyo
+          }
+        } else campo += ch;
       } else if (ch === '"' && campo === '') q = true;
       else if (ch === sep) { fila.push(campo); campo = ''; }
       else if (ch === '\n' || ch === '\r') {
@@ -136,7 +143,8 @@ footer{margin-top:44px;font-size:.85rem;color:var(--suave)}
     }
     fila.push(campo);
     if (fila.some((x) => x.trim() !== '')) filas.push(fila);
-    return { cabecera: (filas[0] || []).map((x) => x.trim()), filas: filas.slice(1) };
+    // Una comilla sin cerrar se traga las lineas siguientes: mejor no leer nada que leer a medias.
+    return { cabecera: (filas[0] || []).map((x) => x.trim()), filas: filas.slice(1), comillas: q || rotas };
   }
 
   // Una celda que empieza por = + - @ se ejecutaria como formula al abrir el CSV en una hoja de calculo.
@@ -262,14 +270,25 @@ footer{margin-top:44px;font-size:.85rem;color:var(--suave)}
   }
   // Guarda en el navegador; si no se puede (modo privado, disco lleno) avisa una vez.
   let avisado = false;
+  const visto = {}; // lo ultimo que esta pestaña leyo o escribio
   function guarda(clave, valor) {
-    try { localStorage.setItem(clave, JSON.stringify(valor)); }
+    try {
+      // Si otra pestaña ha guardado entre medias (por ejemplo con un aviso abierto aqui), no se pisa.
+      if (clave in visto && localStorage.getItem(clave) !== visto[clave]) {
+        alert('Otra pestaña ha guardado cambios. Se recarga para no pisarlos: repite aquí lo último que hiciste.');
+        location.reload();
+        return;
+      }
+      const texto = JSON.stringify(valor);
+      localStorage.setItem(clave, texto);
+      visto[clave] = texto;
+    }
     catch (e) { if (!avisado) { avisado = true; alert('Este navegador no deja guardar. Usa «Guardar copia en un archivo» antes de cerrar.'); } }
   }
   function carga(clave) {
     // Si otra pestaña guarda, esta se recarga: si no, pisaría lo nuevo con su copia vieja.
     if (g.addEventListener) g.addEventListener('storage', (e) => { if (e.key === clave) location.reload(); });
-    try { return JSON.parse(localStorage.getItem(clave)); } catch (e) { return null; }
+    try { visto[clave] = localStorage.getItem(clave); return JSON.parse(visto[clave]); } catch (e) { return null; }
   }
   g.Dom = { $, el, opciones, tabla, descarga, leeArchivo, guarda, carga };
 })(this);
@@ -293,7 +312,9 @@ footer{margin-top:44px;font-size:.85rem;color:var(--suave)}
   };
 
   // Recargo municipal. Barcelona: Ordenanza fiscal 2.2 (BOPB 02/02/2026), art. 2 y disposicion transitoria.
-  // El resto: tablas de atc.gencat.cat/ca/tributs/ieet/quota-tributaria, consultadas el 22/12/2026.
+  // El resto: tablas de atc.gencat.cat/ca/tributs/ieet/quota-tributaria, comprobadas el 22/12/2026 contra cada ordenanza:
+  // Castelldefels OF 28 (seu-e.cat), El Prat CVE 202610138528, L'Hospitalet OF 1.06 (l-h.cat), Sabadell CVE 202610141874,
+  // Sant Cugat CVE 202610140549 (tabla en la pag. 20) y Sant Just CVE 202610134708.
   // Cada tipo: [centimos hasta 31/03/2027, centimos desde 01/04/2027]. Lo que no esta aqui no se calcula.
   const COMUN = { hut: [175, 250], hotel5: [400, 400], hotel4: [180, 240], albergue: [80, 100], resto: [90, 120] };
   const MUNICIPIOS = {
@@ -361,7 +382,18 @@ footer{margin-top:44px;font-size:.85rem;color:var(--suave)}
   const sumaDias = (dia, n) => new Date(Date.parse(dia + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
   const salida = (r) => r.fin || (r.inicio && Number.isFinite(r.noches) && r.noches >= 0 ? sumaDias(r.inicio, Math.floor(r.noches)) : null);
 
-  // r = {id, sigue, codigo, inicio, fin, noches, reservada, adultos, ninos, bebes, jovenes, exenta, anticipo, sinEstancia, estado}
+  // Al volver a subir un archivo solo se actualiza lo que ese archivo trae: sin columna de estado, una anulada sigue anulada.
+  // Salida y noches van juntas: si llega una, la otra vieja ya no vale.
+  function actualiza(ya, leida, trae) {
+    for (const k of ['codigo', 'estado', 'inicio', 'fin', 'noches', 'reservada', 'adultos', 'ninos', 'bebes'])
+      if ((trae(k) && (k !== 'estado' || leida.estado)) || ((k === 'fin' || k === 'noches') && (trae('fin') || trae('noches')))) ya[k] = leida[k]; // un estado vacio no borra «anulada»
+    ya.jovenes = Math.min(ya.jovenes || 0, ya.adultos || 0);
+    ya.de17 = Math.min(ya.de17 || 0, ya.ninos || 0);
+    return ya;
+  }
+
+  // r = {id, sigue, codigo, inicio, fin, noches, reservada, adultos, ninos, bebes, jovenes, de17, exenta, anticipo, sinEstancia, estado}
+  // de17 = personas contadas como niños en la plataforma pero con 17 años: pagan.
   // jovenes = personas contadas como adultos en la plataforma pero con 16 anos o menos.
   // anticipo = alojamiento, impuesto y recargo cobrados al reservar (sin decir, vale cfg.cobraAlReservar).
   // previa = resultado de la reserva anterior de la misma estancia continua, si la hay.
@@ -382,8 +414,9 @@ footer{margin-top:44px;font-size:.85rem;color:var(--suave)}
     const usadas = previa ? previa.usadas : 0;
     const unidades = Math.min(7 - usadas, n);
     const jovenes = Math.min(adultos, Math.max(0, Math.floor(r.jovenes || 0)));
-    const pagan = r.exenta ? 0 : adultos - jovenes;
-    const menores = Math.max(0, Math.floor(r.ninos || 0)) + Math.max(0, Math.floor(r.bebes || 0)) + jovenes;
+    const de17 = Math.min(Math.max(0, Math.floor(r.ninos || 0)), Math.max(0, Math.floor(r.de17 || 0)));
+    const pagan = r.exenta ? 0 : adultos - jovenes + de17;
+    const menores = Math.max(0, Math.floor(r.ninos || 0)) - de17 + Math.max(0, Math.floor(r.bebes || 0)) + jovenes;
     const personas = adultos + Math.max(0, Math.floor(r.ninos || 0)) + Math.max(0, Math.floor(r.bebes || 0));
     // Devengo al inicio de la estancia. Excepcion (art. 34.3): si se cobro reserva e impuesto al reservar,
     // vale la tarifa del dia de la reserva.
@@ -472,7 +505,7 @@ footer{margin-top:44px;font-size:.85rem;color:var(--suave)}
     return B.escribeCSV(filas);
   }
 
-  const api = { DESDE, CAMBIO, TIPOS, MUNICIPIOS, oficial, salida, tarifa, recargo, avisosRecargo, noches, semestre, reserva, calcula, mensaje, libroCSV, euros };
+  const api = { actualiza, DESDE, CAMBIO, TIPOS, MUNICIPIOS, oficial, salida, tarifa, recargo, avisosRecargo, noches, semestre, reserva, calcula, mensaje, libroCSV, euros };
   if (typeof module === 'object') module.exports = api; else g.Motor = api;
 })(this);
 
@@ -492,10 +525,11 @@ footer{margin-top:44px;font-size:.85rem;color:var(--suave)}
     if (Motor.MUNICIPIOS[c.municipio]) s.cfg.municipio = c.municipio;
     s.cfg.recargo = [0, 1].map((i) => (typeof (c.recargo || [])[i] === 'number' ? c.recargo[i] : null));
     s.cfg.cobraAlReservar = !!c.cobraAlReservar;
+    s.anuncio = String(d.anuncio || '');
     s.reservas = (Array.isArray(d.reservas) ? d.reservas : []).filter((r) => r && typeof r === 'object').map((r) => ({
       codigo: String(r.codigo || ''), inicio: dia(r.inicio), fin: dia(r.fin), noches: typeof r.noches === 'number' ? r.noches : null, reservada: dia(r.reservada),
       adultos: typeof r.adultos === 'number' ? r.adultos : null, ninos: Number(r.ninos) || 0, bebes: Number(r.bebes) || 0,
-      jovenes: Number(r.jovenes) || 0, exenta: !!r.exenta, estado: String(r.estado || ''),
+      jovenes: Number(r.jovenes) || 0, de17: Number(r.de17) || 0, exenta: !!r.exenta, estado: String(r.estado || ''),
       id: String(r.id || nuevoId()), sigue: String(r.sigue || ''), sinEstancia: !!r.sinEstancia,
       anticipo: typeof r.anticipo === 'boolean' ? r.anticipo : null }));
     return s;
@@ -547,7 +581,8 @@ footer{margin-top:44px;font-size:.85rem;color:var(--suave)}
       tabla(['Tarifa', 'Recargo', 'Unidades', 'Importe'], s.tramos.map((t) => [Motor.euros(t.base), Motor.euros(t.recargo), String(t.unidades), Motor.euros(t.cuota)]))))
       : [el('p', { clase: 'suave' }, 'Todavía no hay reservas que calcular.')]),
       ...(sinSemestre ? [el('p', { clase: 'mal' }, 'Falta la fecha de entrada en ' + plural(sinSemestre, 'reserva') + '. Corrígela para saber a qué semestre corresponde.')] : []),
-      ...(fuera.length ? [el('p', { clase: 'mal' }, plural(fuera.length, 'reserva') + ' fuera de la suma. El motivo aparece abajo.')] : []));
+      ...(fuera.length ? [el('p', { clase: 'mal' }, plural(fuera.length, 'reserva') + ' fuera de la suma. El motivo aparece abajo.')] : []),
+      ...(estado.reservas.some((r) => r.ninos > 0) ? [el('p', { clase: 'mal', id: 'avisoNinos' }, 'Hay reservas con niños. Quien tenga 17 años paga: apúntalo en «De 17 años» (apartado 4). Booking puede contar como niño hasta los 17.')] : []));
 
     const filas = res.filas.map((f, i) => {
       const r = estado.reservas[i];
@@ -564,11 +599,13 @@ footer{margin-top:44px;font-size:.85rem;color:var(--suave)}
       const jovenes = r.adultos == null ? '' : el('input', { type: 'number', min: 0, max: r.adultos, step: 1, value: r.jovenes || '', className: 'jovenes', ariaLabel: 'Huéspedes de hasta 16 años incluidos como adultos',
         onchange: (e) => { r.jovenes = Math.max(0, Math.min(r.adultos, Math.floor(Number(e.target.value) || 0))); salva(); mostrar(); } });
       const exenta = el('input', { type: 'checkbox', checked: r.exenta, ariaLabel: 'Reserva exenta', onchange: (e) => { r.exenta = e.target.checked; salva(); mostrar(); } });
-      if (f.fuera) return [r.codigo || '', Base.fechaES(r.inicio), 'No entra: ' + f.fuera, '', f.incompleta ? jovenes : '', f.incompleta ? exenta : '', cobrada, sigue, sinEstancia, '', quitar];
+      const de17 = !r.ninos ? '' : el('input', { type: 'number', min: 0, max: r.ninos, step: 1, value: r.de17 || '', className: 'de17', ariaLabel: 'Niños de 17 años, que pagan',
+        onchange: (e) => { r.de17 = Math.max(0, Math.min(r.ninos, Math.floor(Number(e.target.value) || 0))); salva(); mostrar(); } });
+      if (f.fuera) return [r.codigo || '', Base.fechaES(r.inicio), 'No entra: ' + f.fuera, '', f.incompleta ? jovenes : '', f.incompleta ? de17 : '', f.incompleta ? exenta : '', cobrada, sigue, sinEstancia, '', quitar];
       const copiar = el('button', { type: 'button', clase: 'otro copiar', onclick: () => copia(Motor.mensaje(f, $('idioma').value)) }, 'Copiar mensaje');
-      return [r.codigo || '', Base.fechaES(r.inicio), Motor.euros(f.cuota), f.pagan + ' × ' + f.unidades, jovenes, exenta, cobrada, sigue, sinEstancia, f.cuota ? copiar : '', quitar];
+      return [r.codigo || '', Base.fechaES(r.inicio), Motor.euros(f.cuota), f.pagan + ' × ' + f.unidades, jovenes, de17, exenta, cobrada, sigue, sinEstancia, f.cuota ? copiar : '', quitar];
     });
-    $('reservas').replaceChildren(filas.length ? tabla(['Reserva', 'Entrada', 'Impuesto', 'Pagan × noches', 'Hasta 16 años', 'Exenta', 'Cobrada al reservar', 'Sigue a', 'Sin estancia', '', ''], filas)
+    $('reservas').replaceChildren(filas.length ? tabla(['Reserva', 'Entrada', 'Impuesto', 'Pagan × noches', 'Hasta 16 años', 'De 17 años', 'Exenta', 'Cobrada al reservar', 'Sigue a', 'Sin estancia', '', ''], filas)
       : el('p', { clase: 'suave' }, 'Nada todavía.'));
   }
 
@@ -589,15 +626,30 @@ footer{margin-top:44px;font-size:.85rem;color:var(--suave)}
     ['reservada', 'Fecha en que reservó', ['booked', 'reservado', 'booked on', 'fecha de reserva']],
     ['adultos', 'Adultos', ['# of adults', 'n.º de adultos', 'adults', 'adultos', 'persons', 'huéspedes']],
     ['ninos', 'Niños', ['# of children', 'n.º de niños', 'children', 'niños']],
-    ['bebes', 'Bebés', ['# of infants', 'n.º de bebés', 'infants', 'bebés']]
+    ['bebes', 'Bebés', ['# of infants', 'n.º de bebés', 'infants', 'bebés']],
+    ['anuncio', 'Anuncio o alojamiento', ['listing', 'anuncio', 'property name', 'nombre del alojamiento']]
   ];
 
   function ofreceColumnas() {
     const c = pendiente.cabecera;
     const ops = (i) => [el('option', { value: -1 }, 'No está'), ...c.map((n, k) => el('option', { value: k, selected: k === i }, n))];
     $('selectores').replaceChildren(...CAMPOS.map(([k, t, nombres]) => campo(t, el('select', { id: 'col_' + k }, ...ops(Base.adivina(c, nombres))))),
-      campo('Orden de las fechas', el('select', { id: 'col_orden' }, ...opciones({ '': 'Detectar', dm: 'Día / mes / año', md: 'Mes / día / año' }, ''))));
+      campo('Orden de las fechas', el('select', { id: 'col_orden' }, ...opciones({ '': 'Detectar', dm: 'Día / mes / año', md: 'Mes / día / año' }, ''))),
+      el('label', { id: 'campoCual' }, '¿De qué alojamiento es este libro?', el('select', { id: 'cual' })));
+    $('col_anuncio').onchange = anuncios;
+    anuncios();
     $('columnas').hidden = false;
+  }
+
+  // Cada alojamiento se declara aparte y el maximo de 7 noches es por alojamiento: si el archivo trae varios, hay que elegir.
+  function anuncios() {
+    const k = Number($('col_anuncio').value);
+    const celdas = k < 0 ? [] : pendiente.filas.map((f) => (f[k] || '').trim());
+    const nombres = [...new Set(celdas.filter(Boolean))];
+    const varios = nombres.length > 1 || (nombres.length === 1 && celdas.includes(''));
+    $('campoCual').hidden = !varios;
+    $('cual').replaceChildren(...(varios ? [el('option', { value: '' }, 'Elige uno'), ...nombres.map((n) => el('option', { value: 'u:' + n }, n)),
+      el('option', { value: '*' }, 'Todos: es el mismo alojamiento con varios nombres')] : []));
   }
 
   function importa() {
@@ -606,18 +658,27 @@ footer{margin-top:44px;font-size:.85rem;color:var(--suave)}
     if (col('inicio') < 0 || col('adultos') < 0) return aviso('Elige al menos la columna de entrada y la de adultos.');
     if (col('fin') < 0 && col('noches') < 0) return aviso('Elige la columna de salida o la de noches.');
     const dato = (f, k) => (col(k) < 0 ? '' : (f[col(k)] || '').trim());
+    const unico = col('anuncio') < 0 ? [] : [...new Set(pendiente.filas.map((f) => dato(f, 'anuncio')).filter(Boolean))];
+    const cual = !$('campoCual').hidden ? $('cual').value : unico.length === 1 ? 'u:' + unico[0] : '*';
+    if (!cual) return aviso('El archivo trae varios alojamientos. Elige de cuál es este libro: cada uno se declara aparte.');
+    const sinNombre = cual === '*' ? 0 : pendiente.filas.filter((f) => !dato(f, 'anuncio')).length;
+    if (sinNombre) return aviso(plural(sinNombre, 'línea') + ' sin nombre de alojamiento. No se ha importado nada: rellénalo en el archivo, o elige «Todos» si son el mismo.');
+    const suyas = cual === '*' ? pendiente.filas : pendiente.filas.filter((f) => dato(f, 'anuncio') === cual.slice(2));
+    if (cual !== '*' && estado.reservas.length && estado.anuncio && estado.anuncio !== cual.slice(2)
+      && !confirm('Lo cargado es de «' + estado.anuncio + '» y ahora eliges «' + cual.slice(2) + '». Cada alojamiento lleva su libro. Sigue solo si es el mismo con otro nombre. Si es otro, cancela: descarga el libro y borra las reservas antes.')) return;
     const todas = pendiente.filas.flatMap((f) => ['inicio', 'fin', 'reservada'].map((k) => dato(f, k)));
     const orden = $('col_orden').value || Base.ordenFechas(todas);
     if (!orden && todas.some((t) => /^\d{1,2}[\/.\-]\d{1,2}[\/.\-]\d{2,4}/.test(t))) return aviso('No sé si las fechas van día/mes o mes/día. Elígelo en «Orden de las fechas».');
     // «1.000» o «2,5» no son un número de personas: sin dato antes que mal leído.
     const entero = (f, k) => { const n = Base.cantidad(dato(f, k)); return Number.isInteger(n) && n >= 0 ? n : null; };
-    const leidas = pendiente.filas.map((f) => ({ codigo: dato(f, 'codigo'), estado: dato(f, 'estado'), inicio: Base.fecha(dato(f, 'inicio'), orden), fin: Base.fecha(dato(f, 'fin'), orden),
+    const leidas = suyas.map((f) => ({ codigo: dato(f, 'codigo'), estado: dato(f, 'estado'), inicio: Base.fecha(dato(f, 'inicio'), orden), fin: Base.fecha(dato(f, 'fin'), orden),
       reservada: Base.fecha(dato(f, 'reservada'), orden), noches: entero(f, 'noches'), adultos: entero(f, 'adultos'),
-      ninos: entero(f, 'ninos') || 0, bebes: entero(f, 'bebes') || 0, jovenes: 0, exenta: false }));
+      ninos: entero(f, 'ninos') || 0, bebes: entero(f, 'bebes') || 0, jovenes: 0, de17: 0, exenta: false }));
     // Solo se actualiza lo que ya estaba: dos líneas del mismo archivo con igual referencia son dos estancias.
     // Primero las idénticas (así las marcas no cambian de fila si cambia el orden) y luego por referencia.
     const previas = estado.reservas.slice(), pareja = new Map();
-    const igual = (a, b) => ['codigo', 'inicio', 'fin', 'noches', 'adultos', 'ninos', 'bebes'].every((k) => a[k] === b[k]);
+    const trae = (k) => col(k) >= 0;
+    const igual = (a, b) => ['codigo', 'inicio', 'fin', 'noches', 'adultos', 'ninos', 'bebes'].every((k) => (k !== 'codigo' && !trae(k)) || a[k] === b[k]);
     const toma = (r, cual) => { const k = previas.findIndex(cual); if (k > -1) pareja.set(r, previas.splice(k, 1)[0]); };
     for (const r of leidas) toma(r, (x) => igual(x, r));
     for (const r of leidas) if (!pareja.has(r) && r.codigo) toma(r, (x) => x.codigo === r.codigo);
@@ -627,9 +688,10 @@ footer{margin-top:44px;font-size:.85rem;color:var(--suave)}
     // Los jovenes y exentas marcados a mano se conservan al volver a subir el archivo.
     for (const r of leidas) {
       const ya = pareja.get(r);
-      if (ya) { Object.assign(ya, r, { jovenes: Math.min(ya.jovenes, r.adultos || 0), exenta: ya.exenta }); repetidas++; }
+      if (ya) { Motor.actualiza(ya, r, trae); repetidas++; }
       else { estado.reservas.push(Object.assign(r, { id: nuevoId(), sigue: '', sinEstancia: false, anticipo: null })); nuevas++; }
     }
+    if (cual !== '*') estado.anuncio = cual.slice(2);
     pendiente = null; $('columnas').hidden = true; $('archivo').value = '';
     aviso('Importadas ' + nuevas + ' reservas nuevas y actualizadas ' + repetidas + '.', 'bien');
     salva(); mostrar();
@@ -654,7 +716,9 @@ footer{margin-top:44px;font-size:.85rem;color:var(--suave)}
     if (!f) return;
     $('avisoImportar').textContent = '';
     pendiente = Base.leeCSV(await leeArchivo(f));
-    if (!pendiente.filas.length) { $('avisoImportar').className = 'mal'; $('avisoImportar').textContent = 'El archivo no tiene líneas.'; return; }
+    const mal = pendiente.comillas ? 'El archivo tiene unas comillas sin cerrar y se perderían líneas. No se ha leído: corrígelo o vuelve a exportarlo.'
+      : !pendiente.filas.length ? 'El archivo no tiene líneas.' : '';
+    if (mal) { pendiente = null; $('columnas').hidden = true; e.target.value = ''; $('avisoImportar').className = 'mal'; $('avisoImportar').textContent = mal; return; }
     ofreceColumnas();
   };
   $('importar').onclick = importa;
@@ -666,7 +730,7 @@ footer{margin-top:44px;font-size:.85rem;color:var(--suave)}
     if (!Number.isInteger(adultos) || adultos < 0) { $('mAviso').textContent = 'Pon cuántos adultos son (0 o más, sin decimales).'; return; }
     $('mAviso').textContent = '';
     estado.reservas.push({ id: nuevoId(), sigue: '', sinEstancia: false, anticipo: null, codigo: $('mCodigo').value.trim(), inicio, fin, noches: null, reservada: dia($('mReservada').value),
-      adultos, ninos: Math.max(0, Math.floor(Number($('mNinos').value) || 0)), bebes: 0, jovenes: 0, exenta: false, estado: '' });
+      adultos, ninos: Math.max(0, Math.floor(Number($('mNinos').value) || 0)), bebes: 0, jovenes: 0, de17: 0, exenta: false, estado: '' });
     $('mCodigo').value = '';
     salva(); mostrar();
   };

@@ -48,6 +48,8 @@ footer{margin-top:44px;font-size:.85rem;color:var(--suave)}
 
 <h2>1. Tus envases</h2>
 <p class="suave">Pesa una unidad de cada cosa en una báscula de cocina: caja, bote, tapa, etiqueta, relleno, cinta. Cada envase es la suma de sus piezas.</p>
+<p class="suave">Para los reutilizables, introduce únicamente las unidades puestas por primera vez en el mercado durante el período que declaras.</p>
+<p class="suave">Datos de 2026. Si cambió tu condición de productor el 12 de agosto, elige el período que te corresponde para cada envase. Usa la fecha del contrato de venta. Si ya declarabas esos envases bajo un acuerdo voluntario y sigues obligado, declara todo el año.</p>
 <div id="envases"></div>
 <button id="nuevoEnvase" type="button">Añadir envase</button>
 
@@ -74,11 +76,14 @@ footer{margin-top:44px;font-size:.85rem;color:var(--suave)}
   <button id="cancelar" class="otro" type="button">Cancelar</button>
 </div>
 <p id="avisoImportar" role="status"></p>
+<label id="campoReembolsados" hidden>Pedidos reembolsados o devueltos: ¿llegaron a salir?
+  <select id="reembolsados"><option value="">Sin decidir</option><option value="si">Sí, salieron: se cuentan</option><option value="no">No llegaron a salir: no se cuentan</option></select></label>
 <h3>A mano</h3>
 <p class="suave">Ferias y ventas en persona: unidades por producto.</p>
 <div class="rejilla">
   <label>Producto<select id="manualProducto"></select></label>
   <label>Unidades<input id="manualUnidades" type="number" min="1" step="1" inputmode="numeric"></label>
+  <label>Fecha (opcional)<input id="manualFecha" type="date"></label>
   <button id="manualAnadir" type="button">Añadir venta</button>
 </div>
 <p id="resumenVentas" class="suave"></p>
@@ -167,8 +172,8 @@ footer{margin-top:44px;font-size:.85rem;color:var(--suave)}
   function fecha(v, orden) {
     const s = String(v || '').trim();
     let y, m, d, x;
-    if ((x = /^(\d{4})[\/.\-](\d{1,2})[\/.\-](\d{1,2})/.exec(s))) { y = +x[1]; m = +x[2]; d = +x[3]; }
-    else if ((x = /^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2}|\d{4})\b/.exec(s))) {
+    if ((x = /^(\d{4})[\/.\-](\d{1,2})[\/.\-](\d{1,2})(?=$|[T\s,])/.exec(s))) { y = +x[1]; m = +x[2]; d = +x[3]; }
+    else if ((x = /^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2}|\d{4})(?=$|[T\s,])/.exec(s))) {
       y = +x[3]; if (y < 100) y += 2000;
       if (orden === 'md') { m = +x[1]; d = +x[2]; } else { d = +x[1]; m = +x[2]; }
     } else return null;
@@ -189,6 +194,37 @@ footer{margin-top:44px;font-size:.85rem;color:var(--suave)}
     return Number(s);
   }
 
+  // Cantidades como "1.000": miles o uno. 'es' o 'en' si otra celda lo aclara, null si hay que preguntar,
+  // '' si ninguna es dudosa.
+  function formatoCantidades(valores) {
+    let dudosa = false, es = false, en = false;
+    for (const v of valores) {
+      const a = cantidad(v, 'es'), b = cantidad(v, 'en');
+      if (Number.isFinite(a) && Number.isFinite(b)) { if (a !== b) dudosa = true; }
+      else if (Number.isFinite(a)) es = true;
+      else if (Number.isFinite(b)) en = true;
+    }
+    if (es && en) return null;
+    if (es) return 'es';
+    if (en) return 'en';
+    return dudosa ? null : '';
+  }
+
+  function cantidad(v, formato) {
+    const s = String(v ?? '').trim().replace(/[\u00a0\u202f]/g, ' ');
+    if (!formato) {
+      const a = cantidad(s, 'es'), b = cantidad(s, 'en');
+      if (Number.isNaN(a)) return b;
+      return Number.isNaN(b) || a === b ? a : NaN;
+    }
+    if (formato === 'es') {
+      if (!/^[+-]?(?:(?:\d+|\d{1,3}(?:\.\d{3})+|\d{1,3}(?: \d{3})+)(?:,\d+)?|,\d+)$/.test(s)) return NaN;
+      return Number(s.replace(/[. ]/g, '').replace(',', '.'));
+    }
+    if (!/^[+-]?(?:(?:\d+|\d{1,3}(?:,\d{3})+|\d{1,3}(?: \d{3})+)(?:\.\d+)?|\.\d+)$/.test(s)) return NaN;
+    return Number(s.replace(/[, ]/g, ''));
+  }
+
   const dec = (n, d) => Number(n).toLocaleString('es-ES', { minimumFractionDigits: d, maximumFractionDigits: d });
 
   // Propone que columna es cada cosa. Prueba los nombres en orden: primero exacto, luego contenido.
@@ -199,7 +235,7 @@ footer{margin-top:44px;font-size:.85rem;color:var(--suave)}
     return -1;
   }
 
-  const api = { norm, leeCSV, escribeCSV, celda, ordenFechas, fecha, fechaES, numero, dec, adivina };
+  const api = { norm, leeCSV, escribeCSV, celda, ordenFechas, fecha, fechaES, numero, formatoCantidades, cantidad, dec, adivina };
   if (typeof module === 'object') module.exports = api; else g.Base = api;
 })(this);
 
@@ -237,7 +273,11 @@ footer{margin-top:44px;font-size:.85rem;color:var(--suave)}
     try { localStorage.setItem(clave, JSON.stringify(valor)); }
     catch (e) { if (!avisado) { avisado = true; alert('Este navegador no deja guardar. Usa «Guardar copia en un archivo» antes de cerrar.'); } }
   }
-  function carga(clave) { try { return JSON.parse(localStorage.getItem(clave)); } catch (e) { return null; } }
+  function carga(clave) {
+    // Si otra pestaña guarda, esta se recarga: si no, pisaría lo nuevo con su copia vieja.
+    if (g.addEventListener) g.addEventListener('storage', (e) => { if (e.key === clave) location.reload(); });
+    try { return JSON.parse(localStorage.getItem(clave)); } catch (e) { return null; }
+  }
   g.Dom = { $, el, opciones, tabla, descarga, leeArchivo, guarda, carga };
 })(this);
 
@@ -256,23 +296,52 @@ footer{margin-top:44px;font-size:.85rem;color:var(--suave)}
     'Polipropileno (PP)', 'Poliestireno (PS)', 'PVC', 'Otros plásticos']);
 
   const ESPANA = new Set(['', 'espana', 'spain', 'es', 'esp', 'spanien', 'espagne', 'espanya', 'spagna']);
-  const ANULADO = /cancel|anulad|reembols|refund|devuel|devolu/;
+  const CANCELADO = /cancel|anulad/;
+  const REEMBOLSO = /reembols|refund|devuel|devolu/;
+  const PARCIAL = /partial|parcial/;
+  // MITECO, declaracion de 2026: quien gana o pierde la condicion de productor el 12/08/2026 declara solo su tramo.
+  const PERIODOS = { todo: 'Todo el año', desde: 'Solo desde el 12/08/2026', hasta: 'Solo hasta el 11/08/2026' };
+  const CORTE = '2026-08-12';
+
+  // 'anulado' (no llego a salir), 'parcial' (salio), 'dudoso' (lo decide el usuario) o ''.
+  function situacion(estado) {
+    const e = B.norm(estado);
+    const parcial = PARCIAL.test(e);
+    if (CANCELADO.test(e)) return parcial ? 'dudoso' : 'anulado';
+    if (REEMBOLSO.test(e)) return parcial ? 'parcial' : 'dudoso';
+    return '';
+  }
 
   // ventas: [{producto, cantidad, fecha:'AAAA-MM-DD'|null, pais, pedido, estado}]
   // Devuelve que entra en la declaracion y por que se queda fuera el resto.
-  function filtra(ventas, anio) {
+  // reembolsados: 'si' (salieron), 'no' (no llegaron a salir) o sin decidir.
+  function filtra(ventas, anio, reembolsados) {
     const dentro = [], fuera = { otroAnio: 0, otroPais: 0, anulado: 0, sinCantidad: 0 };
-    let sinFecha = 0, sinPais = 0;
-    for (const v of ventas) {
-      if (ANULADO.test(B.norm(v.estado))) { fuera.anulado++; continue; }
+    let sinFecha = 0, sinPais = 0, parciales = 0, dudosas = 0, sinDecidir = 0;
+    // Exportaciones como la de Shopify solo ponen país, estado y fecha en la primera línea de cada pedido.
+    const primera = new Map();
+    for (let v of ventas) {
+      if (v.pedido) {
+        const c = primera.get(v.pedido);
+        if (!c) primera.set(v.pedido, v);
+        else v = Object.assign({}, v, { pais: v.pais || c.pais, estado: v.estado || c.estado, fecha: v.fecha || c.fecha });
+      }
+      const sit = situacion(v.estado);
+      if (sit === 'anulado') { fuera.anulado++; continue; }
       if (v.fecha && +v.fecha.slice(0, 4) !== +anio) { fuera.otroAnio++; continue; }
       if (!ESPANA.has(B.norm(v.pais))) { fuera.otroPais++; continue; }
-      if (!(v.cantidad > 0)) { fuera.sinCantidad++; continue; }
+      if (sit === 'dudoso') {
+        dudosas++;
+        if (reembolsados === 'no') { fuera.anulado++; continue; }
+        if (reembolsados !== 'si') { sinDecidir++; continue; }
+      }
+      if (!Number.isFinite(v.cantidad) || v.cantidad <= 0) { fuera.sinCantidad++; continue; }
+      if (sit === 'parcial') parciales++;
       if (!v.fecha) sinFecha++;
       if (!B.norm(v.pais)) sinPais++;
       dentro.push(v);
     }
-    return { dentro, fuera, sinFecha, sinPais };
+    return { dentro, fuera, sinFecha, sinPais, parciales, dudosas, sinDecidir };
   }
 
   // Un producto reconoce una linea si el nombre es igual, o si la linea contiene su "texto en el archivo".
@@ -290,22 +359,60 @@ footer{margin-top:44px;font-size:.85rem;color:var(--suave)}
   // estado = {anio, envases, productos, envio:[{envase,n}], ventas, pedidosSueltos}
   function calcula(estado) {
     const porId = new Map(estado.envases.map((e) => [e.id, e]));
-    const f = filtra(estado.ventas, estado.anio);
+    const f = filtra(estado.ventas, estado.anio, estado.reembolsados);
     const usos = new Map(); // envase id -> veces
-    const suma = (lista, veces) => {
-      for (const l of lista || []) if (porId.has(l.envase) && l.n > 0) usos.set(l.envase, (usos.get(l.envase) || 0) + l.n * veces);
+    const sinPeso = new Set(), reReferenciados = new Set();
+    const pesada = (c) => Number.isFinite(c.g) && c.g > 0;
+    const tienePeso = (e) => e.comps.length > 0 && e.comps.every(pesada); // una pieza sin peso deja el envase sin contar
+    const limitado = (e) => +estado.anio === 2026 && (e.periodo === 'desde' || e.periodo === 'hasta');
+    let fueraPeriodo = 0, sinDia = 0; // unidades de envase que no entran por fecha, o que no se pueden situar
+    const suma = (lista, veces, fecha) => {
+      for (const l of lista || []) {
+        const e = porId.get(l.envase);
+        if (!e || !Number.isFinite(l.n) || l.n <= 0) continue;
+        if (e.uso === 're') { reReferenciados.add(e.id); continue; }
+        if (limitado(e)) {
+          if (!fecha) { sinDia += l.n * veces; continue; }
+          if ((fecha >= CORTE) !== (e.periodo === 'desde')) { fueraPeriodo += l.n * veces; continue; }
+        }
+        if (!tienePeso(e)) { sinPeso.add(e.nombre || 'Sin nombre'); continue; }
+        usos.set(l.envase, (usos.get(l.envase) || 0) + l.n * veces);
+      }
     };
     const sinReceta = new Map();
-    const pedidos = new Set();
+    const pedidos = new Map(); // pedido -> fecha
+    const pedidosConFechasDistintas = new Set();
     let sinPedido = 0;
     for (const v of f.dentro) {
-      const p = producto(estado.productos, v.producto);
-      if (!p || !(p.envases || []).some((l) => porId.has(l.envase) && l.n > 0)) sinReceta.set(v.producto, (sinReceta.get(v.producto) || 0) + v.cantidad);
-      else suma(p.envases, v.cantidad);
-      if (v.pedido) pedidos.add(v.pedido); else sinPedido++;
+      const p = (v.productoId && estado.productos.find((x) => x.id === v.productoId)) || producto(estado.productos, v.producto);
+      if (!p || !(p.envases || []).some((l) => porId.has(l.envase) && Number.isFinite(l.n) && l.n > 0)) sinReceta.set(v.producto, (sinReceta.get(v.producto) || 0) + v.cantidad);
+      else suma(p.envases, v.cantidad, v.sinDia ? null : v.fecha);
+      if (!v.pedido) sinPedido++;
+      else {
+        const fecha = v.sinDia ? null : v.fecha, anterior = pedidos.get(v.pedido);
+        if (!anterior) pedidos.set(v.pedido, fecha);
+        else if (fecha && (fecha < CORTE) !== (anterior < CORTE)) pedidosConFechasDistintas.add(v.pedido);
+      }
     }
-    const nPedidos = pedidos.size + Math.max(0, Math.floor(estado.pedidosSueltos || 0));
-    suma(estado.envio, nPedidos);
+    // Los pedidos sueltos se guardan por año.
+    const s = estado.pedidosSueltos, delAnio = s && typeof s === 'object' ? s[estado.anio] : s;
+    const sueltos = Number.isFinite(delAnio) ? Math.max(0, Math.floor(delAnio)) : 0;
+    const nPedidos = pedidos.size + sueltos;
+    for (const [pedido, fecha] of pedidos) suma(estado.envio, 1, pedidosConFechasDistintas.has(pedido) ? null : fecha);
+    if (sueltos) suma(estado.envio, sueltos, null);
+
+    // Reutilizables: solo la primera puesta en el mercado, no cada vuelta (nota del MITECO). El dato lo da el usuario.
+    const reSinDato = [];
+    for (const e of estado.envases) {
+      if (e.uso !== 're') continue;
+      const n = (e.nuevas || {})[estado.anio];
+      if (!Number.isSafeInteger(n) || n < 0) {
+        if (e.comps.some(pesada) || reReferenciados.has(e.id)) reSinDato.push(e.nombre || 'Sin nombre');
+      } else if (n > 0) {
+        if (tienePeso(e)) usos.set(e.id, n);
+        else sinPeso.add(e.nombre || 'Sin nombre');
+      }
+    }
 
     const grupos = new Map();
     for (const [id, veces] of usos) {
@@ -315,7 +422,7 @@ footer{margin-top:44px;font-size:.85rem;color:var(--suave)}
       const gr = grupos.get(k);
       gr.unidades += veces;
       for (const c of e.comps) {
-        if (!(c.g > 0)) continue;
+        if (!Number.isFinite(c.g) || c.g <= 0) continue;
         if (!gr.mats.has(c.mat)) gr.mats.set(c.mat, { g: 0, gRec: 0 });
         const m = gr.mats.get(c.mat);
         m.g += c.g * veces;
@@ -329,14 +436,16 @@ footer{margin-top:44px;font-size:.85rem;color:var(--suave)}
         gramos += m.g;
         const kg = m.g / 1000;
         // El formulario pide toneladas con 2 decimales y no admite menos de 10 kg.
-        return { mat, kg, toneladas: Math.round(m.g / 10000) / 100, bajoMinimo: m.g < 10000,
+        // MITECO, documento tecnico p. 141: por debajo de 10 kg se declara el minimo, 0,01 t.
+        return { mat, kg, toneladas: m.g < 10000 ? 0.01 : Math.round(m.g / 10000) / 100, bajoMinimo: m.g < 10000,
           reciclado: Math.round(m.gRec / m.g * 1000) / 10, plastico: PLASTICOS.has(mat) };
       }).sort((a, b) => b.kg - a.kg)
     })).sort((a, b) => (a.cat + a.uso + a.tipo).localeCompare(b.cat + b.uso + b.tipo));
 
     return { lineas, kg: gramos / 1000, pedidos: nPedidos, sinPedido, contadas: f.dentro.length, fuera: f.fuera,
       sinFecha: f.sinFecha, sinPais: f.sinPais, sinReceta: [...sinReceta].sort((a, b) => b[1] - a[1]),
-      normal: gramos >= 15e6 };
+      normal: gramos >= 15e6, parciales: f.parciales, dudosas: f.dudosas, sinDecidir: f.sinDecidir, fueraPeriodo, sinDia, reSinDato,
+      sinPeso: [...sinPeso], incompleto: !!(sinReceta.size || reSinDato.length || sinPeso.size || sinDia || f.sinDecidir || f.fuera.sinCantidad) };
   }
 
   function tablaCSV(res, anio) {
@@ -345,10 +454,11 @@ footer{margin-top:44px;font-size:.85rem;color:var(--suave)}
       filas.push([anio, CATEGORIAS[l.cat], USOS[l.uso], TIPOS[l.tipo], l.unidades, m.mat,
         String(Math.round(m.kg * 1000) / 1000).replace('.', ','), m.toneladas.toFixed(2).replace('.', ','), String(m.reciclado).replace('.', ',')]);
     }
+    if (res.incompleto) filas.push(['INCOMPLETO: hay ventas o envases sin contar, mira los avisos en la página']);
     return B.escribeCSV(filas);
   }
 
-  const api = { CATEGORIAS, USOS, TIPOS, MATERIALES, PLASTICOS, filtra, producto, calcula, tablaCSV };
+  const api = { CATEGORIAS, USOS, TIPOS, MATERIALES, PLASTICOS, PERIODOS, situacion, filtra, producto, calcula, tablaCSV };
   if (typeof module === 'object') module.exports = api; else g.Motor = api;
 })(this);
 
@@ -356,7 +466,7 @@ footer{margin-top:44px;font-size:.85rem;color:var(--suave)}
   'use strict';
   const { $, el, opciones, tabla, descarga, leeArchivo, guarda, carga } = Dom;
   const CLAVE = 'pesaenvases.v1';
-  const vacio = () => ({ v: 1, anio: 2026, envases: [], productos: [], envio: [], ventas: [], pedidosSueltos: 0 });
+  const vacio = () => ({ v: 1, anio: 2026, envases: [], productos: [], envio: [], ventas: [], pedidosSueltos: {}, reembolsados: '' });
 
   // Una copia abierta o guardada puede venir rota o de otra cosa: solo entra lo que tiene la forma esperada.
   function sanea(d) {
@@ -365,14 +475,17 @@ footer{margin-top:44px;font-size:.85rem;color:var(--suave)}
     const lista = (x) => (Array.isArray(x) ? x.filter((o) => o && typeof o === 'object') : []);
     const lineas = (x) => lista(x).map((l) => ({ envase: String(l.envase), n: Number(l.n) || 0 }));
     s.anio = +d.anio === 2027 ? 2027 : 2026;
-    s.pedidosSueltos = Math.max(0, Number(d.pedidosSueltos) || 0);
+    s.reembolsados = d.reembolsados === 'si' || d.reembolsados === 'no' ? d.reembolsados : '';
+    const porAnio = (x) => Object.fromEntries([2026, 2027].filter((a) => x && typeof x[a] === 'number').map((a) => [a, x[a]]));
+    s.pedidosSueltos = typeof d.pedidosSueltos === 'number' ? { [s.anio]: d.pedidosSueltos } : porAnio(d.pedidosSueltos);
     s.envases = lista(d.envases).map((e) => ({ id: String(e.id), nombre: String(e.nombre || ''),
+      periodo: Motor.PERIODOS[e.periodo] ? e.periodo : 'todo', nuevas: porAnio(e.nuevas),
       cat: Motor.CATEGORIAS[e.cat] ? e.cat : 'domestico', uso: Motor.USOS[e.uso] ? e.uso : 'un', tipo: Motor.TIPOS[e.tipo] ? e.tipo : 'primario',
       comps: lista(e.comps).map((c) => ({ mat: Motor.MATERIALES.includes(c.mat) ? c.mat : 'Otros materiales', g: Number(c.g) || 0, rec: Number(c.rec) || 0 })) }));
     s.productos = lista(d.productos).map((p) => ({ id: String(p.id), nombre: String(p.nombre || ''), alias: String(p.alias || ''), envases: lineas(p.envases) }));
     s.envio = lineas(d.envio);
     s.ventas = lista(d.ventas).map((v) => ({ producto: String(v.producto || ''), cantidad: Number(v.cantidad) || 0,
-      fecha: /^\d{4}-\d\d-\d\d$/.test(v.fecha) ? v.fecha : null, pais: String(v.pais || ''), pedido: String(v.pedido || ''), estado: String(v.estado || '') }));
+      fecha: /^\d{4}-\d\d-\d\d$/.test(v.fecha) ? Base.fecha(v.fecha) : null, pais: String(v.pais || ''), pedido: String(v.pedido || ''), estado: String(v.estado || ''), sinDia: !!v.sinDia, productoId: String(v.productoId || '') }));
     return s;
   }
 
@@ -403,8 +516,14 @@ footer{margin-top:44px;font-size:.85rem;color:var(--suave)}
         el('div', { clase: 'rejilla' },
           campo('Nombre del envase', entrada(e.nombre, (v) => { e.nombre = v; salva(); }, { className: 'nombreEnvase', onchange: () => { productos(); envio(); } })),
           campo('Categoría', elige(Motor.CATEGORIAS, e.cat, (v) => { e.cat = v; salva(); })),
-          campo('Uso', elige(Motor.USOS, e.uso, (v) => { e.uso = v; salva(); })),
-          campo('Tipología', elige(Motor.TIPOS, e.tipo, (v) => { e.tipo = v; salva(); }))),
+          campo('Uso', elige(Motor.USOS, e.uso, (v) => { e.uso = v; redibuja(); })),
+          campo('Tipología', elige(Motor.TIPOS, e.tipo, (v) => { e.tipo = v; salva(); })),
+          estado.anio === 2026 && campo('Fechas que declaras', elige(Motor.PERIODOS, e.periodo || 'todo', (v) => { e.periodo = v; salva(); })),
+          e.uso === 're' && campo('Unidades nuevas en el período que declaras de ' + estado.anio, entrada((e.nuevas || {})[estado.anio] ?? '', (v) => {
+            e.nuevas = e.nuevas || {};
+            if (v === '' || !(Number(v) >= 0)) delete e.nuevas[estado.anio]; else e.nuevas[estado.anio] = Number(v);
+            salva();
+          }, { type: 'number', min: 0, step: 1, inputMode: 'numeric', className: 'nuevas' }))),
         ...piezas,
         el('button', { type: 'button', clase: 'otro masPieza', onclick: () => { e.comps.push({ mat: Motor.MATERIALES[0], g: 0, rec: 0 }); redibuja(); } }, 'Añadir pieza'),
         el('button', { type: 'button', clase: 'quitar', onclick: () => {
@@ -445,10 +564,12 @@ footer{margin-top:44px;font-size:.85rem;color:var(--suave)}
 
   function ventas() {
     $('anio').value = estado.anio;
-    $('sueltos').value = estado.pedidosSueltos || '';
+    $('sueltos').value = estado.pedidosSueltos[estado.anio] || '';
     const antes = $('manualProducto').value;
-    $('manualProducto').replaceChildren(...estado.productos.map((p) => el('option', { value: p.nombre }, p.nombre || 'Sin nombre')));
-    if (estado.productos.some((p) => p.nombre === antes)) $('manualProducto').value = antes;
+    $('manualProducto').replaceChildren(...estado.productos.map((p) => el('option', { value: p.id }, p.nombre || 'Sin nombre')));
+    if (estado.productos.some((p) => p.id === antes)) $('manualProducto').value = antes;
+    $('reembolsados').value = estado.reembolsados;
+    $('campoReembolsados').hidden = !estado.ventas.some((v) => Motor.situacion(v.estado) === 'dudoso');
     const u = estado.ventas.reduce((s, v) => s + v.cantidad, 0);
     $('resumenVentas').textContent = estado.ventas.length ? 'Cargadas: ' + estado.ventas.length + ' líneas, ' + u + ' unidades.' : 'Todavía no hay ventas.';
     $('borrarVentas').hidden = !estado.ventas.length;
@@ -466,21 +587,28 @@ footer{margin-top:44px;font-size:.85rem;color:var(--suave)}
       avisos.push(fila);
     }
     if (r.sinReceta.length > 15) aviso('Y ' + (r.sinReceta.length - 15) + ' productos más sin envase.');
-    if (r.sinFecha) aviso(plural(r.sinFecha, 'línea') + ' sin fecha: cuentan como del año ' + estado.anio + '.', 'suave');
+    if (r.sinFecha) aviso(plural(r.sinFecha, 'línea') + ' sin fecha: se asignan al año ' + estado.anio + '. Para los envases declarados solo parte del año hace falta la fecha.', 'suave');
     if (r.sinPais) aviso(plural(r.sinPais, 'línea') + ' sin país: cuentan como España.', 'suave');
     if (estado.envio.length && r.sinPedido) aviso(plural(r.sinPedido, 'línea') + ' sin número de pedido: sin envase de envío. Si fueron envíos, pon cuántos en el apartado 3.', 'suave');
     const f = r.fuera;
+    if (r.sinDecidir) aviso(plural(r.sinDecidir, 'línea') + ' con reembolso o devolución sin contar. Di en el apartado 3 si esos pedidos llegaron a salir.');
+    if (r.parciales) aviso(plural(r.parciales, 'línea') + ' con reembolso parcial: cuentan enteras. Si algo no llegó a salir, quítalo antes de importar.', 'suave');
+    for (const n of r.reSinDato) aviso('No calculo el envase reutilizable «' + n + '»: escribe en el apartado 1 el número entero de unidades nuevas en el período que declaras.');
+    for (const n of r.sinPeso) aviso('El envase «' + n + '» tiene unidades, pero le falta el peso. Introduce los gramos en el apartado 1.');
+    if (r.sinDia) aviso(Math.round(r.sinDia) + ' envases sin contar en el período: hay ventas o pedidos sin fecha, o un pedido tiene fechas a ambos lados del 12/08/2026. Revisa las fechas de venta y las referencias de pedido en el CSV.');
+    if (r.fueraPeriodo) aviso(Math.round(r.fueraPeriodo) + ' envases fuera de las fechas que declaras.', 'suave');
     if (f.otroAnio || f.otroPais || f.anulado || f.sinCantidad)
-      aviso('Fuera de la suma: ' + f.otroAnio + ' de otro año, ' + f.otroPais + ' a otro país, ' + f.anulado + ' anuladas o devueltas, ' + f.sinCantidad + ' sin cantidad.', 'suave');
+      aviso('Fuera de la suma: ' + f.otroAnio + ' de otro año, ' + f.otroPais + ' a otro país, ' + f.anulado + ' anuladas o que no salieron, ' + f.sinCantidad + ' sin cantidad válida.', 'suave');
     if (r.normal) aviso('Llegas a 15 toneladas: te corresponde la declaración normal, no la simplificada.');
     if (r.lineas.some((l) => l.materiales.some((m) => m.bajoMinimo)))
-      aviso('Hay materiales con menos de 10 kg y el formulario oficial no admite menos de 0,01 toneladas. No redondees a ojo: pregunta a bzn-rpp@miteco.es cómo anotarlo.');
+      aviso('Hay materiales con menos de 10 kg: el formulario no admite menos, así que se declara el mínimo, 0,01 toneladas (documento técnico del MITECO). Los kilos de la tabla son los reales.', 'suave');
     const bloques = r.lineas.map((l) => el('div', {},
       el('h3', {}, Motor.CATEGORIAS[l.cat] + ' · ' + Motor.USOS[l.uso] + ' · ' + Motor.TIPOS[l.tipo] + ' · ' + l.unidades + ' unidades'),
       tabla(['Material', 'Kilos', 'Toneladas', '% reciclado'], l.materiales.map((m) => [m.mat, Base.dec(m.kg, 3),
-        m.bajoMinimo ? 'menos de 10 kg' : Base.dec(m.toneladas, 2), Base.dec(m.reciclado, 1)]))));
+        Base.dec(m.toneladas, 2) + (m.bajoMinimo ? ' (mínimo)' : ''), Base.dec(m.reciclado, 1)]))));
     $('resultado').replaceChildren(
       el('p', { clase: 'grande', id: 'total' }, Base.dec(r.kg, 2) + ' kg'),
+      ...(r.incompleto ? [el('p', { clase: 'mal', id: 'incompleto' }, 'Total incompleto: no lo declares todavía. Falta lo que dicen los avisos.')] : []),
       el('p', { clase: 'suave' }, 'De envases en ' + estado.anio + ' · ' + r.pedidos + ' pedidos con envase de envío'),
       ...avisos, ...bloques);
   }
@@ -488,18 +616,27 @@ footer{margin-top:44px;font-size:.85rem;color:var(--suave)}
   const CAMPOS = [
     ['producto', 'Producto', ['item name', 'producto', 'nombre del artículo', 'artículo', 'title', 'titulo', 'lineitem name', 'product']],
     ['cantidad', 'Cantidad', ['quantity', 'cantidad', 'unidades', 'qty', 'lineitem quantity', 'number of items']],
-    ['fecha', 'Fecha', ['sale date', 'fecha de venta', 'fecha', 'date', 'created at']],
+    ['fecha', 'Fecha de venta', ['sale date', 'fecha de venta', 'fecha', 'date', 'created at']],
     ['pais', 'País de envío', ['ship country', 'país de envío', 'pais', 'country', 'shipping country']],
-    ['pedido', 'Número de pedido', ['order id', 'número de pedido', 'order number', 'id de pedido', '=pedido', '=order', '=name']],
+    ['pedido', 'Número de pedido (nunca una columna con nombres)', ['order id', 'número de pedido', 'order number', 'id de pedido', '=pedido', '=order']],
     ['estado', 'Estado (anulado, devuelto)', ['status', 'estado', 'financial status']]
   ];
 
   function ofreceColumnas() {
     const c = pendiente.cabecera;
     const ops = (i) => [el('option', { value: -1 }, 'No está'), ...c.map((n, k) => el('option', { value: k, selected: k === i }, n))];
+    // «Name» solo es el número de pedido si sus valores lo parecen (#1001). Si no, puede ser el comprador.
+    const elegida = (k, nombres) => {
+      const i = Base.adivina(c, nombres);
+      if (i > -1 || k !== 'pedido') return i;
+      const n = Base.adivina(c, ['=name']);
+      const valores = n < 0 ? [] : pendiente.filas.map((f) => (f[n] || '').trim()).filter(Boolean);
+      return valores.length && valores.every((v) => /^#[A-Za-z]{0,4}\d+$/.test(v)) ? n : -1;
+    };
     $('selectores').replaceChildren(...CAMPOS.map(([k, t, nombres]) =>
-      campo(t, el('select', { id: 'col_' + k }, ...ops(Base.adivina(c, nombres))))),
-      campo('Orden de las fechas', el('select', { id: 'col_orden' }, ...opciones({ '': 'Detectar', dm: 'Día / mes / año', md: 'Mes / día / año' }, ''))));
+      campo(t, el('select', { id: 'col_' + k }, ...ops(elegida(k, nombres))))),
+      campo('Orden de las fechas', el('select', { id: 'col_orden' }, ...opciones({ '': 'Detectar', dm: 'Día / mes / año', md: 'Mes / día / año' }, ''))),
+      campo('Formato de las cantidades', el('select', { id: 'col_numero' }, ...opciones({ '': 'Detectar', es: '1.000 es mil y 1,5 es uno y medio', en: '1,000 es mil y 1.5 es uno y medio' }, ''))));
     $('columnas').hidden = false;
   }
 
@@ -511,6 +648,8 @@ footer{margin-top:44px;font-size:.85rem;color:var(--suave)}
     const orden = $('col_orden').value || Base.ordenFechas(pendiente.filas.map((f) => dato(f, 'fecha')));
     const conBarras = pendiente.filas.some((f) => /^\d{1,2}[\/.\-]\d{1,2}[\/.\-]\d{2,4}/.test(dato(f, 'fecha')));
     if (conBarras && !orden) return aviso('No sé si las fechas van día/mes o mes/día. Elígelo en «Orden de las fechas».');
+    const formato = $('col_numero').value || Base.formatoCantidades(pendiente.filas.map((f) => dato(f, 'cantidad')));
+    if (formato === null) return aviso('No sé si «1.000» o «1,000» es mil o uno. Elígelo en «Formato de las cantidades».');
     let malas = 0;
     const nuevas = [];
     for (const f of pendiente.filas) {
@@ -518,21 +657,23 @@ footer{margin-top:44px;font-size:.85rem;color:var(--suave)}
       if (!producto) continue;
       const texto = dato(f, 'fecha'), fecha = Base.fecha(texto, orden);
       if (texto && !fecha) { malas++; continue; }
-      const n = col('cantidad') < 0 ? 1 : Base.numero(dato(f, 'cantidad'));
-      nuevas.push({ producto, cantidad: n > 0 ? n : 0, fecha, pais: dato(f, 'pais'), pedido: dato(f, 'pedido'), estado: dato(f, 'estado') });
+      const n = col('cantidad') < 0 ? 1 : Base.cantidad(dato(f, 'cantidad'), formato);
+      nuevas.push({ producto, cantidad: Number.isFinite(n) && n > 0 ? n : 0, fecha, pais: dato(f, 'pais'), pedido: dato(f, 'pedido'), estado: dato(f, 'estado') });
     }
+    if (malas) return aviso(plural(malas, 'línea') + ' con una fecha que no entiendo. No se ha importado nada: corrige el archivo (o el orden de las fechas) y vuelve a subirlo.');
     if (estado.ventas.length && nuevas.length && !confirm('Ya hay ' + estado.ventas.length + ' líneas. ¿Añadir ' + nuevas.length + ' más? Si es el mismo archivo se contarán dos veces.')) return;
     estado.ventas.push(...nuevas);
     pendiente = null; $('columnas').hidden = true; $('archivo').value = '';
-    $('avisoImportar').className = malas ? 'mal' : 'bien';
-    $('avisoImportar').textContent = 'Importadas ' + nuevas.length + ' líneas.' + (malas ? ' ' + malas + ' con una fecha que no entiendo NO se han importado.' : '');
+    $('avisoImportar').className = 'bien';
+    $('avisoImportar').textContent = 'Importadas ' + nuevas.length + ' líneas.';
     redibuja();
   }
 
   $('nuevoEnvase').onclick = () => { estado.envases.push({ id: id(), nombre: '', cat: 'domestico', uso: 'un', tipo: 'primario', comps: [{ mat: Motor.MATERIALES[0], g: 0, rec: 0 }] }); redibuja(); };
   $('nuevoProducto').onclick = () => { estado.productos.push({ id: id(), nombre: '', alias: '', envases: [] }); redibuja(); };
-  $('anio').onchange = () => { estado.anio = +$('anio').value; salva(); };
-  $('sueltos').oninput = () => { estado.pedidosSueltos = Math.max(0, Number($('sueltos').value) || 0); salva(); };
+  $('anio').onchange = () => { estado.anio = +$('anio').value; redibuja(); };
+  $('reembolsados').onchange = () => { estado.reembolsados = $('reembolsados').value; salva(); };
+  $('sueltos').oninput = () => { estado.pedidosSueltos[estado.anio] = Math.max(0, Number($('sueltos').value) || 0); salva(); };
   $('archivo').onchange = async (e) => {
     const f = e.target.files[0];
     if (!f) return;
@@ -544,9 +685,11 @@ footer{margin-top:44px;font-size:.85rem;color:var(--suave)}
   $('importar').onclick = importa;
   $('cancelar').onclick = () => { pendiente = null; $('columnas').hidden = true; $('archivo').value = ''; $('avisoImportar').textContent = ''; };
   $('manualAnadir').onclick = () => {
-    const producto = $('manualProducto').value, n = Number($('manualUnidades').value);
-    if (!producto || !(n > 0)) return;
-    estado.ventas.push({ producto, cantidad: n, fecha: estado.anio + '-01-01', pais: 'España', pedido: '', estado: '' });
+    const p = estado.productos.find((x) => x.id === $('manualProducto').value), n = Number($('manualUnidades').value);
+    if (!p || !p.nombre || !(n > 0)) return;
+    const dia = $('manualFecha').value;
+    if (dia && +dia.slice(0, 4) !== estado.anio) return alert('Esa fecha no es de ' + estado.anio + '.');
+    estado.ventas.push({ producto: p.nombre, productoId: p.id, cantidad: n, fecha: dia || estado.anio + '-01-01', sinDia: !dia, pais: 'España', pedido: '', estado: '' });
     $('manualUnidades').value = '';
     ventas(); salva();
   };

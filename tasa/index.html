@@ -43,7 +43,7 @@ footer{margin-top:44px;font-size:.85rem;color:var(--suave)}
 <body>
 <main>
 <h1>Cuentanoches</h1>
-<p>El impuesto turístico de Cataluña, sacado de tu archivo de reservas: cuánto cobrar a cada huésped y cuánto declarar cada semestre.</p>
+<p>El impuesto turístico de Cataluña a partir de tus reservas. Calcula la cuota de cada estancia y el total bruto por semestre, antes de descontar lo ingresado por asistentes en la recaudación.</p>
 <p class="suave">Próximo plazo: del 1 al 20 de abril de 2027 (estancias del 1/10/2026 al 31/03/2027). El 1 de abril de 2027 sube la tarifa fuera de Barcelona: en vivienda turística pasa de 1,75 € a 2,50 €. Todo se queda en este navegador.</p>
 
 <h2>1. Tu alojamiento</h2>
@@ -52,7 +52,7 @@ footer{margin-top:44px;font-size:.85rem;color:var(--suave)}
   <label>Municipio<select id="municipio"></select></label>
   <label class="rec">Recargo hasta 31/03/2027 (€)<input id="rec0" type="number" min="0" max="4" step="0.01" inputmode="decimal"></label>
   <label class="rec">Recargo desde 01/04/2027 (€)<input id="rec1" type="number" min="0" max="4" step="0.01" inputmode="decimal"></label>
-  <label class="casilla"><input id="anticipo" type="checkbox">Cobro el impuesto en el momento de la reserva, junto con el precio</label>
+  <label class="casilla"><input id="anticipo" type="checkbox">Por norma cobro al reservar el alojamiento entero, el impuesto y el recargo (lo cambio reserva a reserva en el apartado 4)</label>
 </div>
 <div id="avisosConfig"></div>
 
@@ -78,10 +78,11 @@ footer{margin-top:44px;font-size:.85rem;color:var(--suave)}
 <p id="mAviso" class="mal" role="status"></p>
 
 <h2>3. Lo que vas a declarar</h2>
-<p class="suave">Las plataformas suelen contar como adulto desde los 13 años, y hasta los 16 incluidos no se paga. Apunta esos jóvenes en cada reserva y guarda una copia del documento que lo acredite.</p>
+<p class="suave">Las personas de hasta 16 años están exentas. En cada reserva, apunta cuántas de ellas figuran como adultas en el archivo y conserva la documentación de la exención.</p>
 <div id="semestres"></div>
 
 <h2>4. Reserva a reserva</h2>
+<p class="suave">«Cobrada al reservar»: márcala solo si ese día se pagó todo, alojamiento, impuesto y recargo. «Sigue a»: si las mismas personas se quedan sin salir de una reserva a la siguiente en el mismo alojamiento, el máximo de 7 noches es para las dos juntas. «Sin estancia»: quien no llegó a alojarse no paga.</p>
 <div class="rejilla noimprime">
   <label>Idioma del mensaje para el huésped<select id="idioma"><option value="es">Español</option><option value="ca">Català</option><option value="en">English</option><option value="fr">Français</option></select></label>
 </div>
@@ -98,7 +99,7 @@ footer{margin-top:44px;font-size:.85rem;color:var(--suave)}
 
 <footer>
 <p>Herramienta de cálculo, sin garantía y sin relación con la Agencia Tributaria de Cataluña ni con ninguna plataforma. No presenta nada: las cifras las pasas tú al modelo 950. No calcula cruceros, la tarifa especial de centros de juego ni estancias anteriores al 01/04/2026. Ante una duda, pregunta a la Agencia o a tu gestoría.</p>
-<p>Fuentes: <a href="https://atc.gencat.cat/es/tributs/ieet/" rel="noopener noreferrer">Agencia Tributaria de Cataluña</a> · <a href="https://atc.gencat.cat/es/tributs/ieet/quota-tributaria/" rel="noopener noreferrer">tarifas y recargos</a> · <a href="https://www.boe.es/diario_boe/txt.php?id=BOE-A-2026-6642" rel="noopener noreferrer">Ley 2/2026</a>. Los recargos de municipios distintos de Barcelona salen de <a href="https://www.fika.cat/taxa-turistica-2026-nous-recarrecs-municipals/" rel="noopener noreferrer">fika.cat</a>: confírmalos en tu ordenanza. Revisado el 22/12/2026.</p>
+<p>Fuentes: <a href="https://atc.gencat.cat/es/tributs/ieet/" rel="noopener noreferrer">Agencia Tributaria de Cataluña</a> · <a href="https://atc.gencat.cat/es/tributs/ieet/quota-tributaria/" rel="noopener noreferrer">tarifas y recargos</a> · <a href="https://www.boe.es/diario_boe/txt.php?id=BOE-A-2026-6642" rel="noopener noreferrer">Ley 2/2026</a>. Recargos: Barcelona, <a href="https://ajuntament.barcelona.cat/hisenda/sites/default/files/normativa/2026-02/2.2-ordenanca-recarrec-turistic.pdf" rel="noopener noreferrer">Ordenanza fiscal 2.2</a>; Esplugues, <a href="https://bop.diba.cat/anunci/descarrega-pdf/4029935" rel="noopener noreferrer">Ordenanza fiscal 26</a>; resto de municipios, solo las tablas de la Agencia Tributaria de Cataluña (no hemos leído sus ordenanzas). Donde no hay un dato (hotel de 5 estrellas y albergue en Esplugues) no se calcula. Revisado el 22/12/2026.</p>
 </footer>
 </main>
 <script>// Utilidades comunes: CSV, fechas, numeros. Sin DOM, sirve en Node y en el navegador.
@@ -164,8 +165,8 @@ footer{margin-top:44px;font-size:.85rem;color:var(--suave)}
   function fecha(v, orden) {
     const s = String(v || '').trim();
     let y, m, d, x;
-    if ((x = /^(\d{4})[\/.\-](\d{1,2})[\/.\-](\d{1,2})/.exec(s))) { y = +x[1]; m = +x[2]; d = +x[3]; }
-    else if ((x = /^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2}|\d{4})\b/.exec(s))) {
+    if ((x = /^(\d{4})[\/.\-](\d{1,2})[\/.\-](\d{1,2})(?=$|[T\s,])/.exec(s))) { y = +x[1]; m = +x[2]; d = +x[3]; }
+    else if ((x = /^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2}|\d{4})(?=$|[T\s,])/.exec(s))) {
       y = +x[3]; if (y < 100) y += 2000;
       if (orden === 'md') { m = +x[1]; d = +x[2]; } else { d = +x[1]; m = +x[2]; }
     } else return null;
@@ -186,6 +187,37 @@ footer{margin-top:44px;font-size:.85rem;color:var(--suave)}
     return Number(s);
   }
 
+  // Cantidades como "1.000": miles o uno. 'es' o 'en' si otra celda lo aclara, null si hay que preguntar,
+  // '' si ninguna es dudosa.
+  function formatoCantidades(valores) {
+    let dudosa = false, es = false, en = false;
+    for (const v of valores) {
+      const a = cantidad(v, 'es'), b = cantidad(v, 'en');
+      if (Number.isFinite(a) && Number.isFinite(b)) { if (a !== b) dudosa = true; }
+      else if (Number.isFinite(a)) es = true;
+      else if (Number.isFinite(b)) en = true;
+    }
+    if (es && en) return null;
+    if (es) return 'es';
+    if (en) return 'en';
+    return dudosa ? null : '';
+  }
+
+  function cantidad(v, formato) {
+    const s = String(v ?? '').trim().replace(/[\u00a0\u202f]/g, ' ');
+    if (!formato) {
+      const a = cantidad(s, 'es'), b = cantidad(s, 'en');
+      if (Number.isNaN(a)) return b;
+      return Number.isNaN(b) || a === b ? a : NaN;
+    }
+    if (formato === 'es') {
+      if (!/^[+-]?(?:(?:\d+|\d{1,3}(?:\.\d{3})+|\d{1,3}(?: \d{3})+)(?:,\d+)?|,\d+)$/.test(s)) return NaN;
+      return Number(s.replace(/[. ]/g, '').replace(',', '.'));
+    }
+    if (!/^[+-]?(?:(?:\d+|\d{1,3}(?:,\d{3})+|\d{1,3}(?: \d{3})+)(?:\.\d+)?|\.\d+)$/.test(s)) return NaN;
+    return Number(s.replace(/[, ]/g, ''));
+  }
+
   const dec = (n, d) => Number(n).toLocaleString('es-ES', { minimumFractionDigits: d, maximumFractionDigits: d });
 
   // Propone que columna es cada cosa. Prueba los nombres en orden: primero exacto, luego contenido.
@@ -196,7 +228,7 @@ footer{margin-top:44px;font-size:.85rem;color:var(--suave)}
     return -1;
   }
 
-  const api = { norm, leeCSV, escribeCSV, celda, ordenFechas, fecha, fechaES, numero, dec, adivina };
+  const api = { norm, leeCSV, escribeCSV, celda, ordenFechas, fecha, fechaES, numero, formatoCantidades, cantidad, dec, adivina };
   if (typeof module === 'object') module.exports = api; else g.Base = api;
 })(this);
 
@@ -234,7 +266,11 @@ footer{margin-top:44px;font-size:.85rem;color:var(--suave)}
     try { localStorage.setItem(clave, JSON.stringify(valor)); }
     catch (e) { if (!avisado) { avisado = true; alert('Este navegador no deja guardar. Usa «Guardar copia en un archivo» antes de cerrar.'); } }
   }
-  function carga(clave) { try { return JSON.parse(localStorage.getItem(clave)); } catch (e) { return null; } }
+  function carga(clave) {
+    // Si otra pestaña guarda, esta se recarga: si no, pisaría lo nuevo con su copia vieja.
+    if (g.addEventListener) g.addEventListener('storage', (e) => { if (e.key === clave) location.reload(); });
+    try { return JSON.parse(localStorage.getItem(clave)); } catch (e) { return null; }
+  }
   g.Dom = { $, el, opciones, tabla, descarga, leeArchivo, guarda, carga };
 })(this);
 
@@ -256,19 +292,26 @@ footer{margin-top:44px;font-size:.85rem;color:var(--suave)}
     resto: { nombre: 'Resto de campings y de establecimientos', t: [200, 90, 120] }
   };
 
-  // Recargo municipal. Barcelona: tabla de la ATC. El resto: la ATC publica la lista y la fecha (01/10/2026)
-  // y los importes de vivienda turistica salen de fika.cat (fuente secundaria): el usuario debe confirmarlos.
+  // Recargo municipal. Barcelona: Ordenanza fiscal 2.2 (BOPB 02/02/2026), art. 2 y disposicion transitoria.
+  // El resto: tablas de atc.gencat.cat/ca/tributs/ieet/quota-tributaria, consultadas el 22/12/2026.
+  // Cada tipo: [centimos hasta 31/03/2027, centimos desde 01/04/2027]. Lo que no esta aqui no se calcula.
+  const COMUN = { hut: [175, 250], hotel5: [400, 400], hotel4: [180, 240], albergue: [80, 100], resto: [90, 120] };
   const MUNICIPIOS = {
     resto: { nombre: 'Otro municipio, sin recargo', desde: null },
-    barcelona: { nombre: 'Barcelona ciudad', desde: DESDE, rec: [[DESDE, 500], [CAMBIO, 600], ['2028-04-01', 700]] },
-    castelldefels: { nombre: 'Castelldefels', desde: '2026-10-01', hut: [175, 240] },
-    elprat: { nombre: 'El Prat de Llobregat', desde: '2026-10-01', hut: null },
-    esplugues: { nombre: 'Esplugues de Llobregat', desde: '2026-10-01', hut: [90, 120] },
-    hospitalet: { nombre: 'L\u2019Hospitalet de Llobregat', desde: '2026-10-01', hut: [175, 250] },
-    sabadell: { nombre: 'Sabadell', desde: '2026-10-01', hut: [175, 250] },
-    santcugat: { nombre: 'Sant Cugat del Vallès', desde: '2026-10-01', hut: [175, 250] },
-    santjust: { nombre: 'Sant Just Desvern', desde: '2026-10-01', hut: null }
+    barcelona: { nombre: 'Barcelona ciudad', desde: DESDE, rec: [[DESDE, 500], [CAMBIO, 600], ['2028-04-01', 700], ['2029-04-01', 800]] },
+    castelldefels: { nombre: 'Castelldefels', desde: '2026-10-01', tabla: Object.assign({}, COMUN, { hut: [175, 240] }) },
+    elprat: { nombre: 'El Prat de Llobregat', desde: '2026-10-01', tabla: COMUN },
+    // Esplugues: de la Ordenanza fiscal 26 (texto integro, BOPB 18/12/2026, CVE 202610200317), no de la web de
+    // la ATC, que tiene cambiadas las filas de vivienda y resto. Hotel 5 estrellas y albergue no vienen.
+    esplugues: { nombre: 'Esplugues de Llobregat', desde: '2026-10-01', tabla: { hotel4: [180, 240], hut: [175, 250], resto: [90, 120] } },
+    hospitalet: { nombre: 'L\u2019Hospitalet de Llobregat', desde: '2026-10-01', tabla: COMUN },
+    sabadell: { nombre: 'Sabadell', desde: '2026-10-01', tabla: COMUN },
+    santcugat: { nombre: 'Sant Cugat del Vallès', desde: '2026-10-01', tabla: COMUN },
+    // Un solo importe «a partir del 01/10/2026», sin fecha de fin.
+    santjust: { nombre: 'Sant Just Desvern', desde: '2026-10-01', tabla: { hut: [175, 175], hotel5: [400, 400], hotel4: [180, 180], albergue: [80, 80], resto: [90, 90] } }
   };
+
+  const oficial = (cfg, i) => { const t = (MUNICIPIOS[cfg.municipio].tabla || {})[cfg.tipo]; return t ? t[i] : null; };
 
   const barcelona = (cfg) => cfg.municipio === 'barcelona';
 
@@ -277,13 +320,15 @@ footer{margin-top:44px;font-size:.85rem;color:var(--suave)}
     return barcelona(cfg) ? t[0] : (dia < CAMBIO ? t[1] : t[2]);
   }
 
-  // Recargo en centimos para esa fecha. cfg.recargo = [antes, despues del 01/04/2027] fuera de Barcelona.
+  // Recargo en centimos para esa fecha, o null si no se sabe. cfg.recargo = [antes, despues del 01/04/2027]:
+  // lo que escriba el usuario manda sobre la tabla.
   function recargo(cfg, dia) {
     const m = MUNICIPIOS[cfg.municipio];
     if (!m.desde || dia < m.desde) return 0;
     if (barcelona(cfg)) { let v = 0; for (const [d, c] of m.rec) if (dia >= d) v = c; return v; }
-    const r = (cfg.recargo || [])[dia < CAMBIO ? 0 : 1];
-    return r > 0 ? Math.min(Math.round(r), 400, tarifa(cfg.tipo, cfg, dia)) : 0;
+    const i = dia < CAMBIO ? 0 : 1, propio = (cfg.recargo || [])[i];
+    const r = typeof propio === 'number' && propio >= 0 ? propio : oficial(cfg, i);
+    return r == null ? null : Math.min(Math.round(r), 400, tarifa(cfg.tipo, cfg, dia));
   }
 
   // Que recargos faltan o se pasan del tope legal (4 euros y nunca mas que la tarifa).
@@ -292,8 +337,9 @@ footer{margin-top:44px;font-size:.85rem;color:var(--suave)}
     if (!m.desde || barcelona(cfg)) return a;
     ['2027-03-31', CAMBIO].forEach((d, i) => {
       const r = (cfg.recargo || [])[i], etiqueta = i ? 'desde el 01/04/2027' : 'hasta el 31/03/2027';
-      if (r == null || !(r >= 0)) a.push('Falta el recargo de tu municipio ' + etiqueta + '. Míralo en la ordenanza: ahora calculo con 0.');
-      else if (r > Math.min(400, tarifa(cfg.tipo, cfg, d))) a.push('El recargo ' + etiqueta + ' supera el máximo legal: calculo con el máximo. Revísalo.');
+      if (r == null || !(r >= 0)) {
+        if (oficial(cfg, i) == null) a.push('No tengo un dato fiable del recargo ' + etiqueta + ' en ' + m.nombre + ' para este tipo: no calculo esas estancias hasta que lo escribas (míralo en la ordenanza; si es cero, escribe 0).');
+      } else if (r > Math.min(400, tarifa(cfg.tipo, cfg, d))) a.push('El recargo ' + etiqueta + ' supera el máximo legal: calculo con el máximo. Revísalo.');
     });
     return a;
   }
@@ -310,45 +356,87 @@ footer{margin-top:44px;font-size:.85rem;color:var(--suave)}
   }
 
   const ANULADA = /cancel|anulad|cancel·lad|rechazad|declined|expired|caducad/;
+  const SIN_ESTANCIA = /no[ _.-]?show|no presentad|no se ha presentado|no se presento/;
 
-  // r = {codigo, inicio, fin, noches, reservada, adultos, ninos, bebes, jovenes, exenta, estado}
+  const sumaDias = (dia, n) => new Date(Date.parse(dia + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
+  const salida = (r) => r.fin || (r.inicio && Number.isFinite(r.noches) && r.noches >= 0 ? sumaDias(r.inicio, Math.floor(r.noches)) : null);
+
+  // r = {id, sigue, codigo, inicio, fin, noches, reservada, adultos, ninos, bebes, jovenes, exenta, anticipo, sinEstancia, estado}
   // jovenes = personas contadas como adultos en la plataforma pero con 16 anos o menos.
-  function reserva(r, cfg) {
+  // anticipo = alojamiento, impuesto y recargo cobrados al reservar (sin decir, vale cfg.cobraAlReservar).
+  // previa = resultado de la reserva anterior de la misma estancia continua, si la hay.
+  function reserva(r, cfg, previa) {
     const out = { codigo: r.codigo || '', inicio: r.inicio, fuera: null, cuota: 0 };
     if (ANULADA.test(B.norm(r.estado))) { out.fuera = 'anulada'; return out; }
-    if (!r.inicio) { out.fuera = 'sin fecha de entrada'; return out; }
+    if (r.sinEstancia || SIN_ESTANCIA.test(B.norm(r.estado))) { out.fuera = 'no hubo estancia'; return out; }
+    const falta = (motivo) => Object.assign(out, { fuera: motivo, incompleta: true, semestre: r.inicio ? semestre(r.inicio) : null });
+    if (!r.inicio) return falta('sin fecha de entrada');
     if (r.inicio < DESDE) { out.fuera = 'anterior al 01/04/2026'; return out; }
     let n = r.fin ? noches(r.inicio, r.fin) : (r.noches == null ? NaN : r.noches);
-    if (!(n >= 0)) { out.fuera = 'sin fecha de salida ni noches'; return out; }
+    if (!Number.isFinite(n) || n < 0) return falta('sin fecha de salida ni noches');
     const adultos = r.adultos == null ? NaN : Math.floor(r.adultos);
-    if (!(adultos >= 0)) { out.fuera = 'sin número de adultos'; return out; }
+    if (!Number.isFinite(adultos) || adultos < 0) return falta('sin número de adultos');
     n = Math.max(1, Math.floor(n)); // una estancia sin pernoctacion cuenta como una unidad
-    const unidades = Math.min(7, n);
+    if (previa && previa.fuera) return falta('sigue a una reserva sin calcular');
+    // Maximo 7 unidades por persona en la estancia continua en el mismo alojamiento, aunque sean varias reservas.
+    const usadas = previa ? previa.usadas : 0;
+    const unidades = Math.min(7 - usadas, n);
     const jovenes = Math.min(adultos, Math.max(0, Math.floor(r.jovenes || 0)));
     const pagan = r.exenta ? 0 : adultos - jovenes;
     const menores = Math.max(0, Math.floor(r.ninos || 0)) + Math.max(0, Math.floor(r.bebes || 0)) + jovenes;
     const personas = adultos + Math.max(0, Math.floor(r.ninos || 0)) + Math.max(0, Math.floor(r.bebes || 0));
     // Devengo al inicio de la estancia. Excepcion (art. 34.3): si se cobro reserva e impuesto al reservar,
     // vale la tarifa del dia de la reserva.
-    const anticipado = !!(cfg.cobraAlReservar && r.reservada && r.reservada < r.inicio);
-    const dia = anticipado ? (r.reservada < DESDE ? null : r.reservada) : r.inicio;
-    if (!dia) { out.fuera = 'cobrada antes del 01/04/2026: calcúlala a mano'; return out; }
-    const base = tarifa(cfg.tipo, cfg, dia), rec = recargo(cfg, dia);
+    const cobrado = !!(r.anticipo == null ? cfg.cobraAlReservar : r.anticipo);
+    const anticipado = !!(cobrado && r.reservada && r.reservada <= r.inicio);
+    if (pagan * unidades > 0 && cobrado && !r.reservada)
+      return falta('cobrada al reservar y sin fecha de reserva: no sé qué tarifa toca');
+    if (pagan * unidades > 0 && cobrado && r.reservada > r.inicio) return falta('fecha de reserva posterior a la entrada');
+    if (pagan * unidades > 0 && anticipado && r.reservada < DESDE) return falta('cobrada antes del 01/04/2026: calcúlala a mano');
+    const dia = anticipado && r.reservada >= DESDE ? r.reservada : r.inicio;
+    const base = tarifa(cfg.tipo, cfg, dia);
+    let rec = recargo(cfg, dia);
+    if (rec == null) {
+      if (pagan * unidades > 0) return falta('falta el recargo de tu municipio');
+      rec = 0;
+    }
+    if (previa) {
+      if (previa.pagan !== pagan || previa.personas !== personas) return falta('estancia continua con distinto número de personas: calcúlala a mano');
+      if (pagan * unidades > 0 && (previa.base !== base || previa.recargo !== rec)) return falta('estancia continua con dos tarifas distintas: calcúlala a mano');
+    }
     return Object.assign(out, {
-      noches: n, unidades, pagan, menores, personas, base, recargo: rec, anticipado,
+      noches: n, unidades, usadas: usadas + unidades, pagan, menores, personas, base, recargo: rec, anticipado, cobrado,
       sujetas: pagan * unidades, exentas: (personas - pagan) * unidades,
       cuota: pagan * unidades * (base + rec), semestre: semestre(r.inicio)
     });
   }
 
   function calcula(reservas, cfg) {
-    const filas = reservas.map((r) => reserva(r, cfg));
+    const porId = new Map(reservas.filter((r) => r.id).map((r) => [r.id, r]));
+    const hechas = new Map(), seguidas = new Set();
+    const resuelve = (r) => {
+      if (hechas.has(r)) return hechas.get(r);
+      const antes = r.sigue ? porId.get(r.sigue) : null;
+      // Solo encadena si la anterior sale el mismo dia que esta entra, y empieza antes.
+      let previa = null;
+      if (antes && antes.inicio && r.inicio && antes.inicio < r.inicio && salida(antes) === r.inicio && !seguidas.has(antes)) {
+        const p = resuelve(antes);
+        if (!p.fuera || p.incompleta) { previa = p; seguidas.add(antes); }
+      }
+      const f = reserva(r, cfg, previa);
+      hechas.set(r, f);
+      return f;
+    };
+    const filas = reservas.map(resuelve);
     const sem = new Map();
+    let sinSemestre = 0;
     for (const f of filas) {
-      if (f.fuera) continue;
+      if (f.fuera && !f.incompleta) continue;
       const s = f.semestre;
-      if (!sem.has(s.id)) sem.set(s.id, Object.assign({ reservas: 0, sujetas: 0, exentas: 0, base: 0, recargo: 0, cuota: 0, tramos: new Map() }, s));
+      if (!s) { sinSemestre++; continue; }
+      if (!sem.has(s.id)) sem.set(s.id, Object.assign({ reservas: 0, faltan: 0, sujetas: 0, exentas: 0, base: 0, recargo: 0, cuota: 0, tramos: new Map() }, s));
       const t = sem.get(s.id);
+      if (f.fuera) { t.faltan++; continue; }
       t.reservas++; t.sujetas += f.sujetas; t.exentas += f.exentas;
       t.base += f.sujetas * f.base; t.recargo += f.sujetas * f.recargo; t.cuota += f.cuota;
       if (f.sujetas) {
@@ -358,7 +446,7 @@ footer{margin-top:44px;font-size:.85rem;color:var(--suave)}
       }
     }
     return {
-      filas,
+      filas, sinSemestre,
       semestres: [...sem.values()].sort((a, b) => a.desde.localeCompare(b.desde)).map((s) => Object.assign(s, { tramos: [...s.tramos.values()] }))
     };
   }
@@ -366,12 +454,12 @@ footer{margin-top:44px;font-size:.85rem;color:var(--suave)}
   const euros = (c) => B.dec(c / 100, 2) + ' €';
 
   const TEXTOS = {
-    es: (p) => `Impuesto turístico de Cataluña: ${p.sujetas} estancias sujetas × ${p.tipo} = ${p.total}. No está incluido en el precio de la plataforma. Las personas de 16 años o menos no pagan y se cuentan como máximo 7 noches.`,
-    ca: (p) => `Impost sobre les estades de Catalunya: ${p.sujetas} estades subjectes × ${p.tipo} = ${p.total}. No està inclòs en el preu de la plataforma. Les persones de 16 anys o menys no paguen i es compten com a màxim 7 nits.`,
-    en: (p) => `Catalonia tourist tax: ${p.sujetas} taxable person nights × ${p.tipo} = ${p.total}. It is not included in the platform price. Guests aged 16 or under do not pay and at most 7 nights are counted.`,
-    fr: (p) => `Taxe de séjour de Catalogne : ${p.sujetas} nuitées taxables × ${p.tipo} = ${p.total}. Elle n'est pas comprise dans le prix de la plateforme. Les personnes de 16 ans ou moins ne paient pas et 7 nuits au maximum sont comptées.`
+    es: (p) => `Impuesto turístico de Cataluña: ${p.sujetas} estancias sujetas × ${p.tipo} = ${p.total}. ${p.cobrado ? 'Ya está cobrado con la reserva: no hay que volver a pagarlo.' : 'Si no se ha cobrado ya con la reserva, se paga aparte.'} Las personas de 16 años o menos no pagan y se cuentan como máximo 7 noches.`,
+    ca: (p) => `Impost sobre les estades de Catalunya: ${p.sujetas} estades subjectes × ${p.tipo} = ${p.total}. ${p.cobrado ? 'Ja està cobrat amb la reserva: no cal tornar-lo a pagar.' : 'Si no s\'ha cobrat ja amb la reserva, es paga a part.'} Les persones de 16 anys o menys no paguen i es compten com a màxim 7 nits.`,
+    en: (p) => `Catalonia tourist tax: ${p.sujetas} taxable person nights × ${p.tipo} = ${p.total}. ${p.cobrado ? 'It was already collected with your booking: you do not need to pay it again.' : 'If it was not already collected with your booking, it is paid separately.'} Guests aged 16 or under do not pay and at most 7 nights are counted.`,
+    fr: (p) => `Taxe de séjour de Catalogne : ${p.sujetas} nuitées taxables × ${p.tipo} = ${p.total}. ${p.cobrado ? 'Elle a déjà été encaissée avec la réservation : vous n\'avez pas à la payer de nouveau.' : 'Si elle n\'a pas déjà été encaissée avec la réservation, elle est à payer séparément.'} Les personnes de 16 ans ou moins ne paient pas et 7 nuits au maximum sont comptées.`
   };
-  const mensaje = (f, idioma) => TEXTOS[idioma]({ sujetas: f.sujetas, tipo: euros(f.base + f.recargo), total: euros(f.cuota) });
+  const mensaje = (f, idioma) => TEXTOS[idioma]({ cobrado: f.cobrado, sujetas: f.sujetas, tipo: euros(f.base + f.recargo), total: euros(f.cuota) });
 
   function libroCSV(res) {
     const filas = [['Reserva', 'Entrada', 'Noches', 'Personas', 'Pagan', 'Menores de 17', 'Unidades sujetas', 'Unidades exentas',
@@ -384,7 +472,7 @@ footer{margin-top:44px;font-size:.85rem;color:var(--suave)}
     return B.escribeCSV(filas);
   }
 
-  const api = { DESDE, CAMBIO, TIPOS, MUNICIPIOS, tarifa, recargo, avisosRecargo, noches, semestre, reserva, calcula, mensaje, libroCSV, euros };
+  const api = { DESDE, CAMBIO, TIPOS, MUNICIPIOS, oficial, salida, tarifa, recargo, avisosRecargo, noches, semestre, reserva, calcula, mensaje, libroCSV, euros };
   if (typeof module === 'object') module.exports = api; else g.Motor = api;
 })(this);
 
@@ -393,7 +481,9 @@ footer{margin-top:44px;font-size:.85rem;color:var(--suave)}
   const { $, el, opciones, tabla, descarga, leeArchivo, guarda, carga } = Dom;
   const CLAVE = 'cuentanoches.v1';
   const vacio = () => ({ v: 1, cfg: { tipo: 'hut', municipio: 'resto', recargo: [null, null], cobraAlReservar: false }, reservas: [] });
-  const dia = (x) => (/^\d{4}-\d\d-\d\d$/.test(x) ? x : null);
+  const dia = (x) => (/^\d{4}-\d\d-\d\d$/.test(x) ? Base.fecha(x) : null);
+
+  const nuevoId = () => Math.random().toString(36).slice(2, 10);
 
   function sanea(d) {
     if (!d || d.v !== 1) return null;
@@ -405,7 +495,9 @@ footer{margin-top:44px;font-size:.85rem;color:var(--suave)}
     s.reservas = (Array.isArray(d.reservas) ? d.reservas : []).filter((r) => r && typeof r === 'object').map((r) => ({
       codigo: String(r.codigo || ''), inicio: dia(r.inicio), fin: dia(r.fin), noches: typeof r.noches === 'number' ? r.noches : null, reservada: dia(r.reservada),
       adultos: typeof r.adultos === 'number' ? r.adultos : null, ninos: Number(r.ninos) || 0, bebes: Number(r.bebes) || 0,
-      jovenes: Number(r.jovenes) || 0, exenta: !!r.exenta, estado: String(r.estado || '') }));
+      jovenes: Number(r.jovenes) || 0, exenta: !!r.exenta, estado: String(r.estado || ''),
+      id: String(r.id || nuevoId()), sigue: String(r.sigue || ''), sinEstancia: !!r.sinEstancia,
+      anticipo: typeof r.anticipo === 'boolean' ? r.anticipo : null }));
     return s;
   }
 
@@ -421,7 +513,10 @@ footer{margin-top:44px;font-size:.85rem;color:var(--suave)}
     $('municipio').replaceChildren(...opciones(Object.fromEntries(Object.entries(Motor.MUNICIPIOS).map(([k, v]) => [k, v.nombre])), c.municipio));
     const conRecargo = !!Motor.MUNICIPIOS[c.municipio].desde && c.municipio !== 'barcelona';
     document.querySelectorAll('.rec').forEach((x) => { x.hidden = !conRecargo; });
-    [0, 1].forEach((i) => { $('rec' + i).value = c.recargo[i] == null ? '' : (c.recargo[i] / 100).toFixed(2); });
+    [0, 1].forEach((i) => {
+      const v = c.recargo[i] != null ? c.recargo[i] : conRecargo ? Motor.oficial(c, i) : null;
+      $('rec' + i).value = v == null ? '' : (v / 100).toFixed(2);
+    });
     $('anticipo').checked = c.cobraAlReservar;
     avisosConfig();
   }
@@ -430,9 +525,11 @@ footer{margin-top:44px;font-size:.85rem;color:var(--suave)}
     const c = estado.cfg, a = Motor.avisosRecargo(c).map((t) => el('p', { clase: 'mal' }, t));
     const m = Motor.MUNICIPIOS[c.municipio];
     if (m.desde && c.municipio !== 'barcelona') {
-      a.push(el('p', { clase: 'suave' }, c.tipo === 'hut' && m.hut ? 'Recargo propuesto según una fuente no oficial: confírmalo en la ordenanza de ' + m.nombre + '.'
+      const fuente = c.municipio === 'esplugues' ? 'su ordenanza fiscal 26 (BOPB 18/12/2026). La tabla de la Agencia da otras cifras para vivienda y resto: compruébalo' : 'la tabla de la Agencia Tributaria de Cataluña';
+      a.push(el('p', { clase: 'suave' }, Motor.oficial(c, 0) != null ? 'Recargo de ' + m.nombre + ' según ' + fuente + '. Puedes corregirlo.'
         : 'Escribe el recargo que diga la ordenanza de ' + m.nombre + '.'));
     }
+    if (c.municipio === 'resto') a.push(el('p', { clase: 'suave', id: 'avisoResto' }, 'Aquí no se suma recargo. Hay ayuntamientos que todavía pueden aprobarlo (sobre todo para 2027): compruébalo en la tabla de la Agencia antes de cobrar y antes de declarar.'));
     const actual = Motor.tarifa(c.tipo, c, '2027-03-31'), despues = Motor.tarifa(c.tipo, c, '2027-04-01');
     a.push(el('p', { clase: 'suave', id: 'tarifaActual' }, 'Tarifa por persona y noche sin recargo: ' + Motor.euros(actual) + ' hasta el 31/03/2027 y ' + Motor.euros(despues) + ' desde el 01/04/2027.'));
     $('avisosConfig').replaceChildren(...a);
@@ -441,25 +538,37 @@ footer{margin-top:44px;font-size:.85rem;color:var(--suave)}
   function mostrar() {
     const res = Motor.calcula(estado.reservas, estado.cfg);
     const fuera = res.filas.filter((f) => f.fuera);
+    const sinSemestre = res.sinSemestre;
     $('semestres').replaceChildren(...(res.semestres.length ? res.semestres.map((s) => el('div', { clase: 'semestre' },
       el('h3', {}, 'Estancias del ' + Base.fechaES(s.desde) + ' al ' + Base.fechaES(s.hasta)),
-      el('p', { clase: 'grande' }, Motor.euros(s.cuota)),
-      el('p', {}, (s.cuota ? 'Se declara ' + s.presenta : 'Sin importe a pagar no se presenta declaración; guarda los justificantes') + ' · ' + plural(s.reservas, 'reserva') + ' · ' + s.sujetas + ' unidades sujetas · ' + s.exentas + ' exentas'),
+      el('p', { clase: 'grande' }, s.faltan || sinSemestre ? 'Incompleto' : Motor.euros(s.cuota)),
+      ...(s.faltan ? [el('p', { clase: 'mal' }, 'No calculo el total: ' + plural(s.faltan, 'reserva') + ' sin calcular. Lo calculado suma ' + Motor.euros(s.cuota) + '.')] : []),
+      el('p', {}, (s.cuota || s.faltan || sinSemestre ? 'Plazo ' + s.presenta : 'Sin importe a pagar no se presenta declaración. Guarda los justificantes') + ' · ' + plural(s.reservas, 'reserva') + ' · ' + s.sujetas + ' unidades sujetas · ' + s.exentas + ' exentas'),
       tabla(['Tarifa', 'Recargo', 'Unidades', 'Importe'], s.tramos.map((t) => [Motor.euros(t.base), Motor.euros(t.recargo), String(t.unidades), Motor.euros(t.cuota)]))))
       : [el('p', { clase: 'suave' }, 'Todavía no hay reservas que calcular.')]),
+      ...(sinSemestre ? [el('p', { clase: 'mal' }, 'Falta la fecha de entrada en ' + plural(sinSemestre, 'reserva') + '. Corrígela para saber a qué semestre corresponde.')] : []),
       ...(fuera.length ? [el('p', { clase: 'mal' }, plural(fuera.length, 'reserva') + ' fuera de la suma. El motivo aparece abajo.')] : []));
 
     const filas = res.filas.map((f, i) => {
       const r = estado.reservas[i];
       const quitar = el('button', { type: 'button', clase: 'quitar', onclick: () => { estado.reservas.splice(i, 1); salva(); mostrar(); } }, 'Quitar');
-      if (f.fuera) return [r.codigo || '', Base.fechaES(r.inicio), 'No entra: ' + f.fuera, '', '', '', '', quitar];
-      const jovenes = el('input', { type: 'number', min: 0, max: r.adultos, step: 1, value: r.jovenes || '', className: 'jovenes', ariaLabel: 'Jóvenes de 13 a 16 años',
+      const casilla = (marcada, etiqueta, clase, alCambiar) => el('input', { type: 'checkbox', checked: marcada, ariaLabel: etiqueta, className: clase,
+        onchange: (e) => { alCambiar(e.target.checked); salva(); mostrar(); } });
+      const sinEstancia = casilla(r.sinEstancia, 'No hubo estancia', 'sinEstancia', (v) => { r.sinEstancia = v; });
+      const cobrada = casilla(r.anticipo == null ? estado.cfg.cobraAlReservar : r.anticipo, 'Cobrada entera al reservar', 'cobrada', (v) => { r.anticipo = v; });
+      // Reservas que acaban el dia en que esta empieza y que ninguna otra continua.
+      const antes = estado.reservas.filter((x) => x !== r && x.inicio && r.inicio && x.inicio < r.inicio && Motor.salida(x) === r.inicio
+        && !estado.reservas.some((y) => y !== r && y.sigue === x.id));
+      const sigue = antes.length ? el('select', { ariaLabel: 'Continúa la estancia de', className: 'sigue', onchange: (e) => { r.sigue = e.target.value; salva(); mostrar(); } },
+        el('option', { value: '' }, 'No'), ...antes.map((x) => el('option', { value: x.id, selected: x.id === r.sigue }, (x.codigo || 'Sin referencia') + ' del ' + Base.fechaES(x.inicio)))) : '';
+      const jovenes = r.adultos == null ? '' : el('input', { type: 'number', min: 0, max: r.adultos, step: 1, value: r.jovenes || '', className: 'jovenes', ariaLabel: 'Huéspedes de hasta 16 años incluidos como adultos',
         onchange: (e) => { r.jovenes = Math.max(0, Math.min(r.adultos, Math.floor(Number(e.target.value) || 0))); salva(); mostrar(); } });
       const exenta = el('input', { type: 'checkbox', checked: r.exenta, ariaLabel: 'Reserva exenta', onchange: (e) => { r.exenta = e.target.checked; salva(); mostrar(); } });
+      if (f.fuera) return [r.codigo || '', Base.fechaES(r.inicio), 'No entra: ' + f.fuera, '', f.incompleta ? jovenes : '', f.incompleta ? exenta : '', cobrada, sigue, sinEstancia, '', quitar];
       const copiar = el('button', { type: 'button', clase: 'otro copiar', onclick: () => copia(Motor.mensaje(f, $('idioma').value)) }, 'Copiar mensaje');
-      return [r.codigo || '', Base.fechaES(r.inicio), Motor.euros(f.cuota), f.pagan + ' × ' + f.unidades, jovenes, exenta, f.cuota ? copiar : '', quitar];
+      return [r.codigo || '', Base.fechaES(r.inicio), Motor.euros(f.cuota), f.pagan + ' × ' + f.unidades, jovenes, exenta, cobrada, sigue, sinEstancia, f.cuota ? copiar : '', quitar];
     });
-    $('reservas').replaceChildren(filas.length ? tabla(['Reserva', 'Entrada', 'Impuesto', 'Pagan × noches', '13 a 16 años', 'Exenta', '', ''], filas)
+    $('reservas').replaceChildren(filas.length ? tabla(['Reserva', 'Entrada', 'Impuesto', 'Pagan × noches', 'Hasta 16 años', 'Exenta', 'Cobrada al reservar', 'Sigue a', 'Sin estancia', '', ''], filas)
       : el('p', { clase: 'suave' }, 'Nada todavía.'));
   }
 
@@ -500,20 +609,26 @@ footer{margin-top:44px;font-size:.85rem;color:var(--suave)}
     const todas = pendiente.filas.flatMap((f) => ['inicio', 'fin', 'reservada'].map((k) => dato(f, k)));
     const orden = $('col_orden').value || Base.ordenFechas(todas);
     if (!orden && todas.some((t) => /^\d{1,2}[\/.\-]\d{1,2}[\/.\-]\d{2,4}/.test(t))) return aviso('No sé si las fechas van día/mes o mes/día. Elígelo en «Orden de las fechas».');
-    const entero = (f, k) => { const n = Base.numero(dato(f, k)); return n >= 0 ? Math.floor(n) : null; };
-    if (col('codigo') < 0 && estado.reservas.length && !confirm('Sin columna de referencia no sé cuáles ya estaban. Si es el mismo archivo se contarán dos veces. ¿Seguir?')) return;
-    let nuevas = 0, repetidas = 0;
+    // «1.000» o «2,5» no son un número de personas: sin dato antes que mal leído.
+    const entero = (f, k) => { const n = Base.cantidad(dato(f, k)); return Number.isInteger(n) && n >= 0 ? n : null; };
+    const leidas = pendiente.filas.map((f) => ({ codigo: dato(f, 'codigo'), estado: dato(f, 'estado'), inicio: Base.fecha(dato(f, 'inicio'), orden), fin: Base.fecha(dato(f, 'fin'), orden),
+      reservada: Base.fecha(dato(f, 'reservada'), orden), noches: entero(f, 'noches'), adultos: entero(f, 'adultos'),
+      ninos: entero(f, 'ninos') || 0, bebes: entero(f, 'bebes') || 0, jovenes: 0, exenta: false }));
     // Solo se actualiza lo que ya estaba: dos líneas del mismo archivo con igual referencia son dos estancias.
-    const previas = estado.reservas.slice();
+    // Primero las idénticas (así las marcas no cambian de fila si cambia el orden) y luego por referencia.
+    const previas = estado.reservas.slice(), pareja = new Map();
+    const igual = (a, b) => ['codigo', 'inicio', 'fin', 'noches', 'adultos', 'ninos', 'bebes'].every((k) => a[k] === b[k]);
+    const toma = (r, cual) => { const k = previas.findIndex(cual); if (k > -1) pareja.set(r, previas.splice(k, 1)[0]); };
+    for (const r of leidas) toma(r, (x) => igual(x, r));
+    for (const r of leidas) if (!pareja.has(r) && r.codigo) toma(r, (x) => x.codigo === r.codigo);
+    const sueltas = leidas.filter((r) => !r.codigo && !pareja.has(r)).length;
+    if (sueltas && estado.reservas.length && !confirm(plural(sueltas, 'línea') + ' sin referencia no coinciden con ninguna ya cargada y se añaden como nuevas. Si son reservas que han cambiado, se contarán dos veces. ¿Seguir?')) return;
+    let nuevas = 0, repetidas = 0;
     // Los jovenes y exentas marcados a mano se conservan al volver a subir el archivo.
-    for (const f of pendiente.filas) {
-      const r = { codigo: dato(f, 'codigo'), estado: dato(f, 'estado'), inicio: Base.fecha(dato(f, 'inicio'), orden), fin: Base.fecha(dato(f, 'fin'), orden),
-        reservada: Base.fecha(dato(f, 'reservada'), orden), noches: entero(f, 'noches'), adultos: entero(f, 'adultos'),
-        ninos: entero(f, 'ninos') || 0, bebes: entero(f, 'bebes') || 0, jovenes: 0, exenta: false };
-      const k = r.codigo ? previas.findIndex((x) => x.codigo === r.codigo) : -1;
-      const ya = k > -1 ? previas.splice(k, 1)[0] : null;
+    for (const r of leidas) {
+      const ya = pareja.get(r);
       if (ya) { Object.assign(ya, r, { jovenes: Math.min(ya.jovenes, r.adultos || 0), exenta: ya.exenta }); repetidas++; }
-      else { estado.reservas.push(r); nuevas++; }
+      else { estado.reservas.push(Object.assign(r, { id: nuevoId(), sigue: '', sinEstancia: false, anticipo: null })); nuevas++; }
     }
     pendiente = null; $('columnas').hidden = true; $('archivo').value = '';
     aviso('Importadas ' + nuevas + ' reservas nuevas y actualizadas ' + repetidas + '.', 'bien');
@@ -523,8 +638,7 @@ footer{margin-top:44px;font-size:.85rem;color:var(--suave)}
   $('tipo').onchange = () => { estado.cfg.tipo = $('tipo').value; propone(); };
   $('municipio').onchange = () => { estado.cfg.municipio = $('municipio').value; propone(); };
   function propone() {
-    const m = Motor.MUNICIPIOS[estado.cfg.municipio];
-    estado.cfg.recargo = estado.cfg.tipo === 'hut' && m.hut ? m.hut.slice() : [null, null];
+    estado.cfg.recargo = [null, null];
     salva(); config(); mostrar();
   }
   [0, 1].forEach((i) => {
@@ -548,9 +662,11 @@ footer{margin-top:44px;font-size:.85rem;color:var(--suave)}
   $('mAnadir').onclick = () => {
     const inicio = dia($('mInicio').value), fin = dia($('mFin').value);
     if (!inicio || !fin || fin < inicio) { $('mAviso').textContent = 'Pon la entrada y una salida que no sea anterior.'; return; }
+    const adultos = $('mAdultos').value === '' ? NaN : Number($('mAdultos').value);
+    if (!Number.isInteger(adultos) || adultos < 0) { $('mAviso').textContent = 'Pon cuántos adultos son (0 o más, sin decimales).'; return; }
     $('mAviso').textContent = '';
-    estado.reservas.push({ codigo: $('mCodigo').value.trim(), inicio, fin, noches: null, reservada: dia($('mReservada').value),
-      adultos: Math.max(0, Math.floor(Number($('mAdultos').value) || 0)), ninos: Math.max(0, Math.floor(Number($('mNinos').value) || 0)), bebes: 0, jovenes: 0, exenta: false, estado: '' });
+    estado.reservas.push({ id: nuevoId(), sigue: '', sinEstancia: false, anticipo: null, codigo: $('mCodigo').value.trim(), inicio, fin, noches: null, reservada: dia($('mReservada').value),
+      adultos, ninos: Math.max(0, Math.floor(Number($('mNinos').value) || 0)), bebes: 0, jovenes: 0, exenta: false, estado: '' });
     $('mCodigo').value = '';
     salva(); mostrar();
   };
